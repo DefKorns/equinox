@@ -1705,7 +1705,7 @@ const struct file_operations exfat_file_operations = {
 	.fsync       = exfat_file_fsync,
 #else
 	.unlocked_ioctl  = exfat_generic_ioctl,
-	.fsync       = generic_file_fsync,
+	.fsync       = exfat_file_fsync,
 #endif
 	.splice_read = generic_file_splice_read,
 };
@@ -2232,12 +2232,19 @@ static struct inode *exfat_alloc_inode(struct super_block *sb)
 	return &ei->vfs_inode;
 }
 
+static void exfat_i_callback(struct rcu_head *head)
+{
+	struct inode *inode = container_of(head, struct inode, i_rcu);
+
+	kmem_cache_free(exfat_inode_cachep, EXFAT_I(inode));
+}
+
 static void exfat_destroy_inode(struct inode *inode)
 {
 	FREE(EXFAT_I(inode)->target);
 	EXFAT_I(inode)->target = NULL;
 
-	kmem_cache_free(exfat_inode_cachep, EXFAT_I(inode));
+	call_rcu(&inode->i_rcu, exfat_i_callback);
 }
 
 static int exfat_write_inode(struct inode *inode, struct writeback_control *wbc)
@@ -2553,19 +2560,19 @@ static int parse_options(char *options, int silent, int *debug,
 		switch (token) {
 		case Opt_uid:
 			if (match_int(&args[0], &option))
-				return 0;
+				return -EINVAL;
 			opts->fs_uid = make_kuid(current_user_ns(), option);
 			break;
 		case Opt_gid:
 			if (match_int(&args[0], &option))
-				return 0;
+				return -EINVAL;
 			opts->fs_gid = make_kgid(current_user_ns(), option);
 			break;
 		case Opt_umask:
 		case Opt_dmask:
 		case Opt_fmask:
 			if (match_octal(&args[0], &option))
-				return 0;
+				return -EINVAL;
 			if (token != Opt_dmask)
 				opts->fs_fmask = option;
 			if (token != Opt_fmask)
@@ -2573,12 +2580,12 @@ static int parse_options(char *options, int silent, int *debug,
 			break;
 		case Opt_allow_utime:
 			if (match_octal(&args[0], &option))
-				return 0;
+				return -EINVAL;
 			opts->allow_utime = option & (S_IWGRP | S_IWOTH);
 			break;
 		case Opt_codepage:
 			if (match_int(&args[0], &option))
-				return 0;
+				return -EINVAL;
 			opts->codepage = option;
 			break;
 		case Opt_iocharset:
@@ -2586,20 +2593,26 @@ static int parse_options(char *options, int silent, int *debug,
 			if (opts->iocharset)
 				kfree(opts->iocharset);
 			opts->iocharset = match_strdup(&args[0]);
+			if (!opts->iocharset)
+				return -ENOMEM;
 			break;
 		case Opt_utf8_yes:
 			if (opts->iocharset)
 				kfree(opts->iocharset);
 			opts->iocharset = STRDUP("utf8");
+			if (!opts->iocharset)
+				return -ENOMEM;
 			break;
 		case Opt_utf8_no:
 			if (opts->iocharset)
 				kfree(opts->iocharset);
 			opts->iocharset = STRDUP("iso8859-1");
+			if (!opts->iocharset)
+				return -ENOMEM;
 			break;
 		case Opt_namecase:
 			if (match_int(&args[0], &option))
-				return 0;
+				return -EINVAL;
 			opts->casesensitive = option;
 			break;
 		case Opt_nocase:
@@ -2912,13 +2925,11 @@ static int __init exfat_init_inodecache(void)
 
 static void __exit exfat_destroy_inodecache(void)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3,6,0)
 	/*
 	 * Make sure all delayed rcu free inodes are flushed before we
 	 * destroy cache.
 	 */
 	rcu_barrier();
-#endif
 	kmem_cache_destroy(exfat_inode_cachep);
 }
 

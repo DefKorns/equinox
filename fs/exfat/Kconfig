@@ -1,8 +1,8 @@
 config EXFAT_FS
 	tristate "exFAT fs support"
-	default m
 	select NLS
 	select NLS_UTF8
+	select NLS_CODEPAGE_437
 	help
 	  Say Y or M here to include support for the exFAT filesystem.
 

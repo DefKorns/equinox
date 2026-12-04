@@ -40,6 +40,7 @@
 #include "exfat.h"
 
 #include <linux/blkdev.h>
+#include <linux/mutex.h>
 
 #define THERE_IS_MBR        0
 
@@ -83,6 +84,7 @@ static void __set_sb_dirty(struct super_block *sb)
 extern UINT8 uni_upcase[];
 
 static UINT8 name_buf[MAX_PATH_LENGTH *MAX_CHARSET_SIZE];
+static DEFINE_MUTEX(name_buf_lock);
 
 static INT8 *reserved_names[] = {
 	"AUX     ", "CON     ", "NUL     ", "PRN     ",
@@ -4403,9 +4405,11 @@ INT32 resolve_path(struct inode *inode, UINT8 *path, CHAIN_T *p_dir, UNI_NAME_T 
 	if (STRLEN(path) >= (MAX_NAME_LENGTH * MAX_CHARSET_SIZE))
 		return(FFS_INVALIDPATH);
 
+	mutex_lock(&name_buf_lock);
 	STRCPY(name_buf, path);
 
 	nls_cstring_to_uniname(sb, p_uniname, name_buf, &lossy);
+	mutex_unlock(&name_buf_lock);
 	if (lossy)
 		return(FFS_INVALIDPATH);
 
