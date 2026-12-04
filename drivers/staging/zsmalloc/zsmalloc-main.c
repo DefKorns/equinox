@@ -226,7 +226,7 @@ struct zs_pool {
  * so that USE_PGTABLE_MAPPING is defined. This causes zsmalloc to use
  * page table mapping rather than copying for object mapping.
 */
-#if defined(CONFIG_ARM) && !defined(MODULE)
+#if 0
 #define USE_PGTABLE_MAPPING
 #endif
 
