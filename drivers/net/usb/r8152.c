@@ -546,7 +546,7 @@ int get_registers(struct r8152 *tp, u16 value, u16 index, u16 size, void *data)
 	int ret;
 	void *tmp;
 
-	tmp = kmalloc(size, GFP_KERNEL);
+	tmp = kzalloc(size, GFP_KERNEL);
 	if (!tmp)
 		return -ENOMEM;
 
@@ -2799,6 +2799,7 @@ static int rtl8152_probe(struct usb_interface *intf,
 	return 0;
 
 out1:
+	free_all_mem(tp);
 	usb_set_intfdata(intf, NULL);
 out:
 	free_netdev(netdev);
