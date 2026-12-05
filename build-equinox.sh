@@ -16,6 +16,7 @@ make "$defconfig"
 make -j"$(nproc)" zImage modules
 cp arch/arm/boot/zImage /out/zImage
 cp .config /out/config
+rm -f /out/*.ko
 find . -name "*.ko" -exec cp {} /out/ \;
 ls -l /out/zImage
 '

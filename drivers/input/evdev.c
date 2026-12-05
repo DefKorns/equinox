@@ -953,12 +953,16 @@ static const struct file_operations evdev_fops = {
 
 static int evdev_install_chrdev(struct evdev *evdev)
 {
-	/*
-	 * No need to do any locking here as calls to connect and
-	 * disconnect are serialized by the input core
-	 */
-	evdev_table[evdev->minor] = evdev;
-	return 0;
+	int error = 0;
+
+	mutex_lock(&evdev_table_mutex);
+	if (evdev_table[evdev->minor])
+		error = -EBUSY;
+	else
+		evdev_table[evdev->minor] = evdev;
+	mutex_unlock(&evdev_table_mutex);
+
+	return error;
 }
 
 static void evdev_remove_chrdev(struct evdev *evdev)

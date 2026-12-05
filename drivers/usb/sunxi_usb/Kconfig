@@ -67,6 +67,14 @@ config USB_SUNXI_USB0_OTG
 
 endchoice
 
+config USB_SUNXI_USB0_OTG_FORCE
+    boolean "force otg on usb0 when the script has an id pin"
+    depends on USB_SUNXI_USB0_OTG
+    default n
+    help
+        Override a device-only port type in script.bin with OTG when
+        the script uses VBUS and ID detection and the ID pin is valid.
+
 config USB_SUNXI_USB_DEBUG
     tristate "SUNXI USB driver debug message"
     depends on USB_SUNXI_USB
