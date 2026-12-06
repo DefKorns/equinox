@@ -1,0 +1,36 @@
+exFAT driver
+
+Origin
+------
+Samsung exFAT driver, version 1.2.24 (see EXFAT_VERSION in the Makefile),
+imported from https://github.com/jcadduono/linux_fs_exfat at commit 163faab
+(commit c5a24469 of this repository). The files keep the headers they came
+with, for example exfat_api.c: Copyright (C) 2012-2013 Samsung Electronics
+Co., Ltd., GNU General Public License version 2 or, at your option, any later
+version. Parts of exfat_super.c come from linux/fs/fat, as its own header
+says. Some files, such as exfat_xattr.c, have no header.
+
+The upstream commit above is the only provenance recorded. This tree has not
+been compared against any later upstream release.
+
+Changes made here
+-----------------
+- 2521bc6d: fix option parsing, free inodes after an RCU grace period, use
+  exfat_file_fsync for regular files, take a mutex around the path buffer
+  shared by every volume, no default of m in Kconfig, select
+  NLS_CODEPAGE_437.
+- e1fe0186: a failed d_make_root() no longer puts the root inode twice, the
+  inode is put before FsUmountVol(), and the module exit unregisters every
+  registered type before it destroys the cache.
+- exfat_getxattr returns -ERANGE for a buffer that is too small and copies the
+  label for a buffer that is exactly large enough.
+
+Configuration
+-------------
+Built in with CONFIG_EXFAT_FS=y in equinox_moon_ds4_defconfig. The options
+CONFIG_EXFAT_COMPAT_TUXERA and CONFIG_EXFAT_COMPAT_UFSD are not used by any
+configuration of this repository. The Tuxera option renames the module to
+texfat, so modprobe exfat would not find it.
+
+The driver is written for several kernel versions and has many version
+checks. Only the 3.4.113 paths have been built and run here.
