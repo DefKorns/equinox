@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        defconfig: [equinox_moon_defconfig, equinox_moon_ds4_defconfig]
+        defconfig: [equinox_moon_defconfig, equinox_moon_unbound_defconfig]
     steps:
       - uses: actions/checkout@v7
       - run: ./build-equinox.sh "$RUNNER_TEMP/out"
