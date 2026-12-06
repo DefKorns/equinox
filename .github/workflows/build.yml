@@ -26,6 +26,8 @@ jobs:
           echo "zImage: $size bytes"
           test "$size" -gt 1000000
           sha256sum "$RUNNER_TEMP/out/zImage"
+      - name: Check release and config
+        run: .github/scripts/check_build.sh "$RUNNER_TEMP/out" .github/config-expectations/equinox_moon_defconfig.txt
       - uses: actions/upload-artifact@v5
         with:
           name: zImage
@@ -33,3 +35,28 @@ jobs:
             ${{ runner.temp }}/out/zImage
             ${{ runner.temp }}/out/config
           retention-days: 7
+
+  commits:
+    name: Commit hygiene
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Whitespace and line endings
+        run: .github/scripts/check_commits.sh "origin/${{ github.base_ref }}" "${{ github.event.pull_request.head.sha }}"
+      - name: Signed commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          unsigned=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/${{ github.event.pull_request.number }}/commits" \
+            --jq '.[] | select(.commit.verification.verified != true) | .sha')
+          if [ -n "$unsigned" ]; then
+            echo "::error::unsigned or unverified commits: $unsigned"
+            exit 1
+          fi
