@@ -1004,9 +1004,17 @@ MODULE_PARM_DESC(first_free, "1: a pad takes the first free player slot (event4 
 
 static bool evdev_same_port(struct evdev *other, struct input_dev *dev)
 {
-	const char *a = dev_name(other->handle.dev->dev.parent);
-	const char *b = dev_name(dev->dev.parent);
-	size_t n = strcspn(b, ":");
+	struct device *other_parent = other->handle.dev->dev.parent;
+	const char *a;
+	const char *b;
+	size_t n;
+
+	if (!other_parent)
+		return false;
+
+	a = dev_name(other_parent);
+	b = dev_name(dev->dev.parent);
+	n = strcspn(b, ":");
 
 	return !strncmp(a, b, n) && (a[n] == ':' || a[n] == '\0');
 }
@@ -1103,7 +1111,9 @@ static int evdev_connect(struct input_handler *handler, struct input_dev *dev,
 				break;
 		}
 
-		if (slot > 13) {
+		if (slot <= 13) {
+			minor = free_minor;
+		} else {
 			for (slot = 4; slot <= 13; slot++) {
 				if (!evdev_table[slot]) {
 					minor = slot;
