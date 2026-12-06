@@ -18,11 +18,16 @@ int exfat_setxattr(struct dentry *dentry, const char *name, const void *value, s
 }
 
 ssize_t exfat_getxattr(struct dentry *dentry, const char *name, void *value, size_t size) {
+	size_t len = strlen(default_xattr);
+
 	if (!name || strcmp(name, "security.selinux"))
 		return -EOPNOTSUPP;
-	if (size > strlen(default_xattr)+1 && value)
-		strcpy(value, default_xattr);
-	return strlen(default_xattr);
+	if (!size)
+		return len;
+	if (size < len)
+		return -ERANGE;
+	memcpy(value, default_xattr, len);
+	return len;
 }
 
 ssize_t exfat_listxattr(struct dentry *dentry, char *list, size_t size) {
