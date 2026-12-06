@@ -27,7 +27,7 @@ Changes made here
 
 Configuration
 -------------
-Built in with CONFIG_EXFAT_FS=y in equinox_moon_ds4_defconfig. The options
+Built in with CONFIG_EXFAT_FS=y in equinox_moon_unbound_defconfig. The options
 CONFIG_EXFAT_COMPAT_TUXERA and CONFIG_EXFAT_COMPAT_UFSD are not used by any
 configuration of this repository. The Tuxera option renames the module to
 texfat, so modprobe exfat would not find it.
