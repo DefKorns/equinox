@@ -142,6 +142,10 @@ MODULE_PARM_DESC (blinkenlights, "true to cycle leds on hubs");
 /* define initial 64-byte descriptor request timeout in milliseconds */
 static int initial_descriptor_timeout = USB_CTRL_GET_TIMEOUT;
 module_param(initial_descriptor_timeout, int, S_IRUGO|S_IWUSR);
+static int set_address_timeout = USB_CTRL_SET_TIMEOUT;
+module_param(set_address_timeout, int, S_IRUGO|S_IWUSR);
+MODULE_PARM_DESC(set_address_timeout,
+		"milliseconds to wait for a device to accept its address");
 MODULE_PARM_DESC(initial_descriptor_timeout,
 		"initial 64-byte descriptor request timeout in milliseconds "
 		"(default 5000 - 5.0 seconds)");
@@ -3102,7 +3106,7 @@ static int hub_set_address(struct usb_device *udev, int devnum)
 	else
 		retval = usb_control_msg(udev, usb_sndaddr0pipe(),
 				USB_REQ_SET_ADDRESS, 0, devnum, 0,
-				NULL, 0, USB_CTRL_SET_TIMEOUT);
+				NULL, 0, set_address_timeout);
 	if (retval == 0) {
 		update_devnum(udev, devnum);
 		/* Device now using proper address. */

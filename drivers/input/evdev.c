@@ -1002,6 +1002,27 @@ static void evdev_cleanup(struct evdev *evdev)
 	}
 }
 
+static int first_free = 1;
+module_param(first_free, int, 0644);
+MODULE_PARM_DESC(first_free, "1: a pad takes the first free player slot (event4 to event13) whatever its port or hub; 0: the player depends only on the port");
+
+static bool evdev_same_port(struct evdev *other, struct input_dev *dev)
+{
+	struct device *other_parent = other->handle.dev->dev.parent;
+	const char *a;
+	const char *b;
+	size_t n;
+
+	if (!other_parent)
+		return false;
+
+	a = dev_name(other_parent);
+	b = dev_name(dev->dev.parent);
+	n = strcspn(b, ":");
+
+	return !strncmp(a, b, n) && (a[n] == ':' || a[n] == '\0');
+}
+
 /*
  * Create new evdev device. Note that input core serializes calls
  * to connect and disconnect so we don't need to lock evdev_table here.
@@ -1084,6 +1105,26 @@ static int evdev_connect(struct input_handler *handler, struct input_dev *dev,
 		}
 #endif
 
+	}
+
+	if (first_free && dev->dev.parent && minor >= 4 && minor <= 13) {
+		int slot;
+
+		for (slot = 4; slot <= 13; slot++) {
+			if (evdev_table[slot] && evdev_same_port(evdev_table[slot], dev))
+				break;
+		}
+
+		if (slot <= 13) {
+			minor = free_minor;
+		} else {
+			for (slot = 4; slot <= 13; slot++) {
+				if (!evdev_table[slot]) {
+					minor = slot;
+					break;
+				}
+			}
+		}
 	}
 
 	/* a pad with two input interfaces maps both to one fixed minor */
