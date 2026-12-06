@@ -13,28 +13,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  kernel:
-    name: Build kernel
+  build:
+    name: Build ${{ matrix.defconfig }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        defconfig: [equinox_moon_defconfig, equinox_moon_ds4_defconfig]
     steps:
       - uses: actions/checkout@v7
       - run: ./build-equinox.sh "$RUNNER_TEMP/out"
+        env:
+          EQUINOX_DEFCONFIG: ${{ matrix.defconfig }}
       - name: Check the image
         run: |
           size=$(stat -c %s "$RUNNER_TEMP/out/zImage")
           echo "zImage: $size bytes"
           test "$size" -gt 1000000
           sha256sum "$RUNNER_TEMP/out/zImage"
-      - name: Check release and config
-        run: .github/scripts/check_build.sh "$RUNNER_TEMP/out" .github/config-expectations/equinox_moon_defconfig.txt
+      - name: Check release, config and modules
+        run: .github/scripts/check_build.sh "$RUNNER_TEMP/out" ".github/config-expectations/${{ matrix.defconfig }}.txt"
       - uses: actions/upload-artifact@v7
         with:
-          name: zImage
+          name: zImage-${{ matrix.defconfig }}
           path: |
             ${{ runner.temp }}/out/zImage
             ${{ runner.temp }}/out/config
           retention-days: 7
+
+  kernel:
+    name: Build kernel
+    if: always()
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.build.result }}" = success
 
   commits:
     name: Commit hygiene
