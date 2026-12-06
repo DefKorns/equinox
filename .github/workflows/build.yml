@@ -1,0 +1,35 @@
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [unbound]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernel:
+    name: Build kernel
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./build-equinox.sh "$RUNNER_TEMP/out"
+      - name: Check the image
+        run: |
+          size=$(stat -c %s "$RUNNER_TEMP/out/zImage")
+          echo "zImage: $size bytes"
+          test "$size" -gt 1000000
+          sha256sum "$RUNNER_TEMP/out/zImage"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: zImage
+          path: |
+            ${{ runner.temp }}/out/zImage
+            ${{ runner.temp }}/out/config
+          retention-days: 7
