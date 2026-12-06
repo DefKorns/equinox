@@ -2859,6 +2859,7 @@ static int exfat_fill_super(struct super_block *sb, void *data, int silent)
 #else
 	sb->s_root = d_alloc_root(root_inode);
 #endif
+	root_inode = NULL;
 	if (!sb->s_root) {
 		LOGE("Getting the root inode failed\n");
 		goto out_fail2;
@@ -2869,12 +2870,12 @@ static int exfat_fill_super(struct super_block *sb, void *data, int silent)
 	return 0;
 
 out_fail2:
+	if (root_inode)
+		iput(root_inode);
 	FsUmountVol(sb);
 out_fail:
 	exfat_mnt_msg(sb, 1, 0, "failed to mount!");
 
-	if (root_inode)
-		iput(root_inode);
 	if (sbi->nls_io)
 		unload_nls(sbi->nls_io);
 	if (sbi->nls_disk)
@@ -3060,12 +3061,15 @@ static int __init init_exfat_fs(void)
 
 static void __exit exit_exfat_fs(void)
 {
-	exfat_destroy_inodecache();
-	FsShutdown();
 	unregister_filesystem(&exfat_fs_type);
 #ifdef CONFIG_EXFAT_COMPAT_TUXERA
 	unregister_filesystem(&texfat_fs_type);
 #endif
+#ifdef CONFIG_EXFAT_COMPAT_UFSD
+	unregister_filesystem(&ufsd_fs_type);
+#endif
+	exfat_destroy_inodecache();
+	FsShutdown();
 }
 
 module_init(init_exfat_fs);
