@@ -1856,8 +1856,12 @@ static int xpad_probe(struct usb_interface *intf, const struct usb_device_id *id
 		error = xpad_init_input(xpad);
 		if (error)
 			goto err_deinit_output;
-		if (xpad->xtype == XTYPE_XBOXONE)
-			xpad_start_xbox_one(xpad);
+		if (xpad->xtype == XTYPE_XBOXONE) {
+			error = xpad_start_xbox_one(xpad);
+			if (error)
+				dev_warn(&intf->dev,
+					 "Xbox One init failed: %d\n", error);
+		}
 	}
 	return 0;
 
