@@ -28,7 +28,7 @@ jobs:
           sha256sum "$RUNNER_TEMP/out/zImage"
       - name: Check release and config
         run: .github/scripts/check_build.sh "$RUNNER_TEMP/out" .github/config-expectations/equinox_moon_defconfig.txt
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: zImage
           path: |
