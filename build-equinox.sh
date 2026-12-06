@@ -15,5 +15,6 @@ make equinox_moon_defconfig
 make -j"$(nproc)" zImage
 cp arch/arm/boot/zImage /out/zImage
 cp .config /out/config
+cp include/config/kernel.release /out/kernel.release
 ls -l /out/zImage
 '
