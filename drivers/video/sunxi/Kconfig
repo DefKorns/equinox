@@ -11,6 +11,12 @@ config FB_SUNXI
   default m
   ---help---
 
+config SUN8IW5P1_CLOCK_DRC0
+  int "SUN8IW5P1 CLOCK DRC0"
+  depends on (ARCH_SUN8IW5P1 && FB_SUNXI)
+  default 156000000
+  ---help---
+
 config FB_CONSOLE_SUNXI
   bool "Framebuffer Console Support(sunxi)"
   select FB_CFB_FILLRECT
@@ -19,11 +25,31 @@ config FB_CONSOLE_SUNXI
   default n
   ---help---
 
+config EXTERNAL_HDMI
+  tristate "external hdmi(ep952) driver for SUNXI"
+  depends on (ARCH_SUN8IW5P1 && FB_SUNXI)
+  default m
+  ---help---
+
+config SUNXI_FB_DRAW_BOOTLOGO
+  bool "draw bootlogo on fb while boot"
+  depends on (ARCH_SUN8IW5P1 && FB_SUNXI)
+  default n
+  ---help---
+
 config LCD_SUNXI
   tristate "LCD Driver Support(sunxi)"
   depends on ((ARCH_SUN9IW1P1 || ARCH_SUN8IW5P1 || ARCH_SUN8IW3P1) && FB_SUNXI)
   default m
   ---help---
+
+config SUNXI_LCD_SC7705_MIPI_2_LANE
+  bool "LCD Driver SC7705 support mipi 2 lane(sunxi)"
+  depends on (ARCH_SUN8IW5P1 && LCD_SUNXI)
+  default n
+  help
+  Say N here if you not sure how many lane will be used for LCD SC7705
+  it set 3/4 lane by default.
 
 config HDMI_SUNXI
   tristate "HDMI Driver Support(sunxi)"

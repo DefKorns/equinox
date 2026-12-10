@@ -273,9 +273,9 @@ EDID_STATUS Downstream_Rx_read_EDID(unsigned char *pEDID)
 //
 // Private Functions
 //
-extern s32 ep952_i2c_write(u32 client_addr,u8 * data,int size);
-extern s32 ep952_i2c_read(u32 client_addr,u8 sub_addr,u8 * data,int size);
-extern s32 ep952_i2c_send(struct i2c_msg *msgs, int msg_count);
+extern s32 ddc_i2c_write(u32 client_addr,u8 * data,int size);
+extern s32 ddc_i2c_read(u32 client_addr,u8 sub_addr,u8 * data,int size);
+extern s32 ddc_i2c_send(struct i2c_msg *msgs, int msg_count);
 
 static SMBUS_STATUS DDC_Write(unsigned char IICAddr, unsigned char ByteAddr, unsigned char *Data, unsigned int Size)
 {
@@ -293,7 +293,7 @@ static SMBUS_STATUS DDC_Write(unsigned char IICAddr, unsigned char ByteAddr, uns
 	datas[0] = ByteAddr;
 	memcpy((void *)(datas + 1), (void *)Data, Size);
 
-	return ep952_i2c_write(IICAddr, datas, Size + 1);
+	return ddc_i2c_write(IICAddr, datas, Size + 1);
 }
 
 static SMBUS_STATUS DDC_Read(unsigned char IICAddr, unsigned char ByteAddr, unsigned char *Data, unsigned int Size)
@@ -304,7 +304,7 @@ static SMBUS_STATUS DDC_Read(unsigned char IICAddr, unsigned char ByteAddr, unsi
 	// return 4; for Arbitration
 	/////////////////////////////////////////////////////////////////////////////////////////////////
 
-	return ep952_i2c_read(IICAddr, ByteAddr, Data, Size);
+	return ddc_i2c_read(IICAddr, ByteAddr, Data, Size);
 }
 
 static EDID_STATUS DDC_Read_Block(unsigned char IICAddr, unsigned char *Data, unsigned char block_index)
@@ -335,9 +335,9 @@ static EDID_STATUS DDC_Read_Block(unsigned char IICAddr, unsigned char *Data, un
     SMBUS_STATUS ret;
 
     if (seg_ptr == 0) {
-		ret = ep952_i2c_send(&msgs[1], 2);
+		ret = ddc_i2c_send(&msgs[1], 2);
 	} else {
-		ret = ep952_i2c_send(msgs, 3);
+		ret = ddc_i2c_send(msgs, 3);
 	}
 
 	if (ret != SMBUS_STATUS_Success) {

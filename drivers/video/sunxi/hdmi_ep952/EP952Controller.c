@@ -81,10 +81,10 @@ unsigned char is_Cap_YCC444;
 unsigned char is_Cap_YCC422;
 unsigned char is_Forced_Output_RGB;
 
-unsigned char is_Hot_Plug;
+unsigned char is_Hot_Plug = 0;
 unsigned char is_Connected;
 unsigned char is_ReceiverSense;
-unsigned char ChkSum, ConnectionState;
+unsigned char ChkSum, ConnectionState = 0;
 unsigned char EP952_Debug = 0;
 unsigned char edid_retry_count;
 
@@ -118,7 +118,7 @@ void EP952Controller_Initial(PEP952C_REGISTER_MAP pEP952C_RegMap)
 
 	// Save the Logical Hardware Assignment
 	pEP952C_Registers = pEP952C_RegMap;
-
+	EP_EP952_PowerOn();
 	// Hardware Reset
 	EP_EP952_Reset();
 
@@ -135,11 +135,12 @@ void EP952Controller_Initial(PEP952C_REGISTER_MAP pEP952C_RegMap)
 	is_Cap_HDMI = 0;
 	is_Cap_YCC444 = is_Cap_YCC422 = 0;
 	is_Forced_Output_RGB = 0;
-	is_Connected = 1;
+	is_Connected = 0;
 	TX_State = TXS_Search_EDID;
 	HP_ChangeCount = 0;
 	PowerUpCount = 0;
 	is_ReceiverSense = 0;
+	is_Hot_Plug = 0;
 
 	// Reset all EP952 parameters
 	pEP952C_Registers->System_Status = 0;
@@ -276,29 +277,25 @@ void EP952Controller_Timer(void)
 #endif
 
 }
-
+extern hpd_delay_enable;
+extern hpd_delay;
+extern g_ep952_enabled;
 void EP952Controller_Task(void)
 {
 	int ignore_edid = 0;
 	unsigned char cnc_flags = 0;
 
 	// Polling check Hot-Plug status
-	ConnectionState = HDMI_Tx_HTPLG();
-
-	is_Hot_Plug = (ConnectionState == 1)? 1:0;
+	ConnectionState = HDMI_Tx_HTPLG(); //read ep952 register
 	is_ReceiverSense = HDMI_Tx_RSEN();
 
-	if(is_Connected != ((ConnectionState)?1:0) )
+	if(is_Connected != ((ConnectionState)?1:0))
 	{
-		if (!is_Connected) {
-				DBG("#####################\n");
-				DBG("#   HDMI - Connect  #\n");
-				DBG("#####################\n");
-		}
-		if(HP_ChangeCount++ >= 5)  // Hotplug continuous low 500ms	(10ms x 50)
+		DBG("%s %d ConnectionState:%d, is_Connected: %d, is_Hot_Plug: %d is_ReceiverSense: %d \n", __func__, __LINE__, ConnectionState, is_Connected, is_Hot_Plug, is_ReceiverSense);
+		if(HP_ChangeCount++ >= 5)  // Hotplug continuous low 100ms	(20ms x 5)
 		{
 			HP_ChangeCount = 0;
-
+			is_Hot_Plug = (ConnectionState == 1)? 1:0;
 			is_Connected = ((ConnectionState)?1:0);
 
 			if(!is_Connected){
@@ -315,6 +312,10 @@ void EP952Controller_Task(void)
 				DBG("\nState Transist: Power Down -> [TXS_Search_EDID]\n");
 				TX_State = TXS_Search_EDID;
 				edid_retry_count = 0;
+			}else{
+				DBG("#####################\n");
+				DBG("#   HDMI - Connect  #\n");
+				DBG("#####################\n");
 			}
 		}
 	}
@@ -504,6 +505,13 @@ void EP952Controller_Task(void)
 				TXS_RollBack_Stream();
 				TX_State = TXS_Search_EDID;
 				edid_retry_count = 0;
+			} else {
+				if (hpd_delay_enable == 1) {
+					if ( (g_ep952_enabled == 1) && (hpd_delay == 1) && (is_ReceiverSense == 1) ) {
+						msleep(1000);
+						hpd_delay = 0;
+					}
+				}
 			}
 
 #if Enable_HDCP

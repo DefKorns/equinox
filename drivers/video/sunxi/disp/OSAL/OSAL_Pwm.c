@@ -9,6 +9,7 @@ __hdle OSAL_Pwm_request(u32 pwm_id)
 	pwm_dev = pwm_request(pwm_id, "lcd");
 
 	if(NULL == pwm_dev || IS_ERR(pwm_dev)) {
+		pwm_dev = NULL;
 		__wrn("OSAL_Pwm_request pwm %d fail!\n", pwm_id);
 	} else {
 		__inf("OSAL_Pwm_request pwm %d success!\n", pwm_id);

@@ -1009,75 +1009,9 @@ static int evdev_connect(struct input_handler *handler, struct input_dev *dev,
 	int minor;
 	int error;
 
-	for (minor = 0; minor < EVDEV_MINORS; minor++) {
-		if(minor >3 && minor < 14) //event4~event13 reserved for joystick
-			continue;
+	for (minor = 0; minor < EVDEV_MINORS; minor++)
 		if (!evdev_table[minor])
 			break;
-	}
-
-	if(dev->dev.parent) {
-		if (!strncmp(dev_name(dev->dev.parent),"1-1.2:",6)) {
-			minor = 4;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"1-1.4:",6)) {
-			minor = 5;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"1-1.2.1:",8)) {
-			minor = 6;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"1-1.2.2:",8)) {
-			minor = 7;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"1-1.2.3:",8)) {
-			minor = 8;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"1-1.2.4:",8)) {
-			minor = 9;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"1-1.4.1:",8)) {
-			minor = 10;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"1-1.4.2:",8)) {
-			minor = 11;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"1-1.4.3:",8)) {
-			minor = 12;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"1-1.4.4:",8)) {
- 			minor = 13;
-		}
-#if 1
-		/* Update full-speed hub #1877 */
-		else if (!strncmp(dev_name(dev->dev.parent),"2-1.2.1:",8)) {
-//			printk("[evdev.c] Update full-speed hub.(2-1.2.1)\n");
-			minor = 6;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"2-1.2.2:",8)) {
-			minor = 7;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"2-1.2.3:",8)) {
-			minor = 8;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"2-1.2.4:",8)) {
-			minor = 9;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"2-1.4.1:",8)) {
-//			printk("[evdev.c] Update full-speed hub.(2-1.4.1)\n");
-			minor = 10;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"2-1.4.2:",8)) {
-			minor = 11;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"2-1.4.3:",8)) {
-			minor = 12;
-		}
-		else if (!strncmp(dev_name(dev->dev.parent),"2-1.4.4:",8)) {
- 			minor = 13;
-		}
-#endif
-
-	}
 
 	if (minor == EVDEV_MINORS) {
 		pr_err("no more free evdev devices\n");

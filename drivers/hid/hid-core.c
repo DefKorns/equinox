@@ -92,7 +92,6 @@ static u8 crc8(u8 *pdata, size_t nbytes, u8 crc)
 }
 #endif
 
-static int hid_num=0;
 int hid_debug = 0;
 module_param_named(debug, hid_debug, int, 0600);
 MODULE_PARM_DESC(debug, "toggle HID debugging messages");
@@ -1969,9 +1968,6 @@ static int hid_device_probe(struct device *dev)
 	if (down_interruptible(&hdev->driver_lock))
 		return -EINTR;
 
-	if (hid_num > HID_NUM_MAX)
-		goto unlock;
-
 	if (!hdev->driver) {
 		id = hid_match_device(hdev, hdrv);
 		if (id == NULL) {
@@ -1993,7 +1989,6 @@ static int hid_device_probe(struct device *dev)
 		if (ret)
 			hdev->driver = NULL;
 	}
-	hid_num++;
 unlock:
 	up(&hdev->driver_lock);
 	return ret;
@@ -2015,9 +2010,6 @@ static int hid_device_remove(struct device *dev)
 			hid_hw_stop(hdev);
 		hdev->driver = NULL;
 	}
-
-	if(hid_num > HID_NUM_MIN)
-		hid_num--;
 
 	up(&hdev->driver_lock);
 	return 0;

@@ -533,6 +533,13 @@ config SUNXI_BROM_READ
 	---help---
 	 This option can allow program access brom space by the file node.
 	 
+config USB_HUB_MA8601
+	tristate "MA8601 Reset and PowerOn"
+	depends on ARCH_SUN8I
+	default y
+	---help---
+	 This option can allow control ma8601 power on and reset.
+
 source "drivers/misc/c2port/Kconfig"
 source "drivers/misc/eeprom/Kconfig"
 source "drivers/misc/cb710/Kconfig"

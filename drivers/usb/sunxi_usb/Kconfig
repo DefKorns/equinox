@@ -64,6 +64,29 @@ config USB_SUNXI_USB0_OTG
     help
         usb0 can only use for device and host.
 
+config USB_SUNXI_USB0_OTG_WITHOUT_ID_PIN
+    boolean "otg without ID pin support"
+    depends on USB_SUNXI_USB0_OTG
+    default n
+    help
+        usb0 can only switch device/host/null modes manually.
+        beware ID pin's value will be ignored if this is enabled.
+        If unsure, say N.
+
+config USB_SUNXI_USB0_OTG_HOST_BULK_TRANSFER
+    boolean "enable usb0 otg/host bulk transfer ability"
+    depends on (USB_SUNXI_USB0_OTG || USB_SUNXI_USB0_HOST_ONLY)
+    default y
+    help
+        usb0 have only 6 pair EndPoints for data transfer in host mode.
+        following is the arrangement of EndPoints:
+        1 pair for usb0 controller
+        1 pair for bulk transfer
+        4 pait for interrupt transfer
+        this means you can only make 4 interrupt transfer at the same time.
+        disable this will drop the bulk transfer ability for 1 more interrupt transfer.
+        beware disable this will cause usb0 lose all bulk abilities like data transfer between usb drive etc.
+        If unsure, say Y.
 
 endchoice
 

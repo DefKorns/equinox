@@ -3016,7 +3016,9 @@ static const struct pid_entry tgid_base_stuff[] = {
 	REG("mem",        S_IRUSR|S_IWUSR, proc_mem_operations),
 	LNK("cwd",        proc_cwd_link),
 	LNK("root",       proc_root_link),
+#ifdef CONFIG_PROC_EXE_MONITOR
 	LNK("exe",        proc_exe_link),
+#endif
 	REG("mounts",     S_IRUGO, proc_mounts_operations),
 	REG("mountinfo",  S_IRUGO, proc_mountinfo_operations),
 	REG("mountstats", S_IRUSR, proc_mountstats_operations),
@@ -3375,7 +3377,9 @@ static const struct pid_entry tid_base_stuff[] = {
 	REG("mem",       S_IRUSR|S_IWUSR, proc_mem_operations),
 	LNK("cwd",       proc_cwd_link),
 	LNK("root",      proc_root_link),
+#ifdef CONFIG_PROC_EXE_MONITOR
 	LNK("exe",       proc_exe_link),
+#endif
 	REG("mounts",    S_IRUGO, proc_mounts_operations),
 	REG("mountinfo",  S_IRUGO, proc_mountinfo_operations),
 #ifdef CONFIG_PROC_PAGE_MONITOR

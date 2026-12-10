@@ -2,6 +2,7 @@
 #include "default_panel.h"
 #include "tft720x1280.h"
 #include "starry768x1024.h"
+#include "h2009.h"
 #include "ep952.h"
 
 extern __lcd_panel_t tft720x1280_panel;
@@ -9,6 +10,8 @@ extern __lcd_panel_t vvx10f004b00_panel;
 extern __lcd_panel_t lp907qx_panel;
 extern __lcd_panel_t sl698ph_720p_panel;
 extern __lcd_panel_t lp079x01_panel;
+extern __lcd_panel_t h2009_panel;
+extern __lcd_panel_t sc7705_panel;
 
 __lcd_panel_t* panel_array[] = {
 	&default_panel,
@@ -18,7 +21,9 @@ __lcd_panel_t* panel_array[] = {
 	&starry768x1024_panel,
 	&sl698ph_720p_panel,
 	&lp079x01_panel,
+	&h2009_panel,
 	&ep952_panel,
+	&sc7705_panel,
 	/* add new panel below */
 
 	NULL,

@@ -70,6 +70,7 @@
 #define PLL_MIPIBIAS        0x0240
 #define PLL_MIPITUN         0x0270
 #define PLL_CPUPAT          0x0280
+#define PLL_AUDIOPAT        0x0284
 #define PLL_VIDEOPAT        0x0288
 #define PLL_VEPAT           0x028c
 #define PLL_GPUPAT          0x029c

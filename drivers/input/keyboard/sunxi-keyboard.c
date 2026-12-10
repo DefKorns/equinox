@@ -42,6 +42,7 @@
 #endif
 #include "sun8i-keyboard.h"
 #include <linux/power/scenelock.h> 
+#include <mach/sys_config.h>
 
 #ifdef MODE_0V2
 #ifndef CONFIG_ARCH_SUN9IW1P1
@@ -87,6 +88,10 @@ static unsigned char keypad_mapindex[64] = {
 	12,12,12,12,12,12,12,12,12,12  	/*key13 */
 };
 #endif
+
+#define KEYADC_PARA_MAX_LEN 25
+static unsigned int  *g_scankeycodes  = NULL;
+static int            g_key_max_count = 0;
 
 #ifdef CONFIG_HAS_EARLYSUSPEND	
 struct sunxi_keyboard_data {
@@ -445,24 +450,24 @@ static irqreturn_t sunxi_isr_key(int irq, void *dummy)
 				if (transfer_code == scancode) {
 					/* report repeat key value */
 #ifdef REPORT_REPEAT_KEY_FROM_HW
-					input_report_key(sunxikbd_dev, sunxi_scankeycodes[scancode], 0);
+					input_report_key(sunxikbd_dev, g_scankeycodes[scancode], 0);
 					input_sync(sunxikbd_dev);
-					input_report_key(sunxikbd_dev, sunxi_scankeycodes[scancode], 1);
+					input_report_key(sunxikbd_dev, g_scankeycodes[scancode], 1);
 					input_sync(sunxikbd_dev);
 #else
 					/* do not report key value */
 #endif
 				} else if (INITIAL_VALUE != transfer_code) {                               
 					/* report previous key value up signal + report current key value down */
-					input_report_key(sunxikbd_dev, sunxi_scankeycodes[transfer_code], 0);
+					input_report_key(sunxikbd_dev, g_scankeycodes[transfer_code], 0);
 					input_sync(sunxikbd_dev);
-					input_report_key(sunxikbd_dev, sunxi_scankeycodes[scancode], 1);
+					input_report_key(sunxikbd_dev, g_scankeycodes[scancode], 1);
 					input_sync(sunxikbd_dev);
 					transfer_code = scancode;
 
 				} else {
 					/* INITIAL_VALUE == transfer_code, first time to report key event */
-					input_report_key(sunxikbd_dev, sunxi_scankeycodes[scancode], 1);
+					input_report_key(sunxikbd_dev, g_scankeycodes[scancode], 1);
 					input_sync(sunxikbd_dev);
 					transfer_code = scancode;
 				}
@@ -476,7 +481,7 @@ static irqreturn_t sunxi_isr_key(int irq, void *dummy)
 				
 			dprintk(DEBUG_INT, "report data: key_val :%8d transfer_code: %8d \n",key_val, transfer_code);
 					
-			input_report_key(sunxikbd_dev, sunxi_scankeycodes[transfer_code], 0);
+			input_report_key(sunxikbd_dev, g_scankeycodes[transfer_code], 0);
 			input_sync(sunxikbd_dev);
 		}
 
@@ -493,12 +498,63 @@ static irqreturn_t sunxi_isr_key(int irq, void *dummy)
 
 static int __init sunxikbd_init(void)
 {
-	int i;
+	int i, map_start, map_end;
 	int err =0;
 	unsigned long mode, para;
+	script_item_value_type_e type;
+	script_item_u val;
+	char buf[KEYADC_PARA_MAX_LEN];
 
- 	dprintk(DEBUG_INIT, "sunxikbd_init \n");
-	
+	dprintk(DEBUG_INIT, "sunxikbd_init \n");
+
+	type = script_get_item("adckey_para", "key_cnt", &val);
+	if (SCIRPT_ITEM_VALUE_TYPE_INT == type) {
+		g_key_max_count = val.val;
+	}
+	if (g_key_max_count == 0) {
+		g_scankeycodes  = sunxi_scankeycodes;
+		g_key_max_count = KEY_MAX_CNT;
+	} else {
+		g_scankeycodes = kzalloc(sizeof(unsigned int) * g_key_max_count, GFP_KERNEL);
+		if (!g_scankeycodes) {
+			err = -ENOMEM;
+			goto fail1;
+		}
+		for (i = 0; i < g_key_max_count; i++) {
+			snprintf(buf, KEYADC_PARA_MAX_LEN, "key%d_code", i);
+			type = script_get_item("adckey_para", buf, &val);
+			if(SCIRPT_ITEM_VALUE_TYPE_INT != type){
+				printk(KERN_DEBUG "sunxikbd: get %s err!\n", buf);
+				err = -EINVAL;
+				goto fail1;
+			}
+			g_scankeycodes[i] = val.val;
+
+			snprintf(buf, KEYADC_PARA_MAX_LEN, "key%d_index_start", i);
+			type = script_get_item("adckey_para", buf, &val);
+			if(SCIRPT_ITEM_VALUE_TYPE_INT != type){
+				printk(KERN_DEBUG "sunxikbd: get %s err!\n", buf);
+				err = -EINVAL;
+				goto fail1;
+			}
+			map_start = val.val;
+
+			snprintf(buf, KEYADC_PARA_MAX_LEN, "key%d_index_end", i);
+			type = script_get_item("adckey_para", buf, &val);
+			if(SCIRPT_ITEM_VALUE_TYPE_INT != type){
+				printk(KERN_DEBUG "sunxikbd: get %s err!\n", buf);
+				err = -EINVAL;
+				goto fail1;
+			}
+			map_end = val.val;
+
+			while (map_start <= map_end) {
+				keypad_mapindex[map_start] = i;
+				++map_start;
+			}
+		}
+	}
+
 	sunxikbd_dev = input_allocate_device();
 	if (!sunxikbd_dev) {
 		printk(KERN_DEBUG "sunxikbd: not enough memory for input device\n");
@@ -520,8 +576,8 @@ static int __init sunxikbd_init(void)
 	sunxikbd_dev->evbit[0] = BIT_MASK(EV_KEY);
 #endif
 
-	for (i = 0; i < KEY_MAX_CNT; i++)
-		set_bit(sunxi_scankeycodes[i], sunxikbd_dev->keybit);
+	for (i = 0; i < g_key_max_count; i++)
+		set_bit(g_scankeycodes[i], sunxikbd_dev->keybit);
 
 #ifdef CONFIG_ARCH_SUN9IW1P1
 	sunxikbd_clk_cfg();

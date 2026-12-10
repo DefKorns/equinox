@@ -38,7 +38,6 @@
 #endif
 #endif
 
-#define USED_MA8601
 struct usb_hub {
 	struct device		*intfdev;	/* the "interface" device */
 	struct usb_device	*hdev;
@@ -87,6 +86,7 @@ struct usb_hub {
 };
 
 #ifdef CONFIG_USB_SPECIAL_DEVICE
+#include <mach/sys_config.h>
 #define SPECIAL_USB_DEVICE(ven, prod) \
 	.idVendor = (ven), \
 	.idProduct = (prod)
@@ -96,20 +96,194 @@ struct device_id {
 	__le16 idProduct;
 };
 
-static const struct device_id special_id_list[] = {
-	{ SPECIAL_USB_DEVICE(0x14cd, 0x8601) },
-	{ SPECIAL_USB_DEVICE(0x0ca3, 0x24) },
-	{ SPECIAL_USB_DEVICE(0x0ca3, 0x25) },
-	{ SPECIAL_USB_DEVICE(0x0bda, 0x5411) },
-	{ SPECIAL_USB_DEVICE(0x05e3, 0x0608) },
-	{ SPECIAL_USB_DEVICE(0x2109, 0x2817) },
-	{ SPECIAL_USB_DEVICE(0x1a40, 0x0101) },
-	{ SPECIAL_USB_DEVICE(0x1dd8, 0x000f) },
-	{ SPECIAL_USB_DEVICE(0x1dd8, 0x000b) },
-	{ SPECIAL_USB_DEVICE(0x0079, 0x0011) },
-	{}
-};
-#endif
+static struct device_id *special_id_list;
+static struct device_id *support_vendor_id_list;
+
+static int g_feature_enable = 1;
+static void set_hub_id_filter(unsigned int enable)
+{
+	if (enable) g_feature_enable = 1;
+	else        g_feature_enable = 0;
+}
+
+static s32 set_special_id_list()
+{
+	int i;
+	char name[24] = {0};
+	script_item_u val;
+	script_item_value_type_e type;
+	int device_count;
+	struct device_id dev_id;
+
+	type = script_get_item("usb_special_device", "device_count", &val);
+	if (SCIRPT_ITEM_VALUE_TYPE_INT != type) {
+		return -ENODEV;
+	}
+	device_count = val.val;
+
+	special_id_list=(struct device_id *) kmalloc(sizeof(struct device_id) * device_count, GFP_ATOMIC);
+	if (NULL == special_id_list)
+	{
+		return -ENOMEM;
+	}
+
+	for (i = 0; i <= device_count; i++) {
+		snprintf(name, sizeof(name), "device%d_vid", i);
+		type = script_get_item("usb_special_device", name, &val);
+		if (SCIRPT_ITEM_VALUE_TYPE_INT != type) {
+			return -ENODEV;
+		}
+		dev_id.idVendor = val.val;
+
+		snprintf(name, sizeof(name), "device%d_pid", i);
+		type = script_get_item("usb_special_device", name, &val);
+		if (SCIRPT_ITEM_VALUE_TYPE_INT != type) {
+			return -ENODEV;
+		}
+		dev_id.idProduct = val.val;
+
+		*(special_id_list + i) = dev_id;
+	}
+
+	return 0;
+}
+
+static int special_match_id(struct usb_device *udev,
+		const struct device_id *id)
+{
+	script_item_u val;
+	script_item_value_type_e type;
+	int device_count;
+
+	type = script_get_item("usb_special_device", "device_count", &val);
+	if (SCIRPT_ITEM_VALUE_TYPE_INT != type) {
+		return -ENODEV;
+	}
+	device_count = val.val;
+
+	while (device_count > 0) {
+		if ((udev->descriptor.idVendor == id->idVendor) && (udev->descriptor.idProduct == id->idProduct)) {
+			return 0;
+		}
+		device_count--;
+		id++;
+	}
+
+	return 1;
+}
+
+static s32 set_support_vendor_id_list()
+{
+	int i;
+	char name[24] = {0};
+	script_item_u val;
+	script_item_value_type_e type;
+	int device_count;
+	struct device_id dev_id;
+
+	type = script_get_item("usb_special_device", "vendor_support_count", &val);
+	if (SCIRPT_ITEM_VALUE_TYPE_INT != type) {
+		return -ENODEV;
+	}
+	device_count = val.val;
+
+	support_vendor_id_list=(struct device_id *) kmalloc(sizeof(struct device_id) * device_count, GFP_ATOMIC);
+	if (NULL == support_vendor_id_list)
+	{
+		return -ENOMEM;
+	}
+
+	for (i = 0; i <= device_count; i++) {
+		snprintf(name, sizeof(name), "vendor_support_%d", i);
+		type = script_get_item("usb_special_device", name, &val);
+		if (SCIRPT_ITEM_VALUE_TYPE_INT != type) {
+			return -ENODEV;
+		}
+		// support_vendor_id_list only care about vendor id
+		dev_id.idVendor  = val.val;
+		dev_id.idProduct =       0;
+
+		*(support_vendor_id_list + i) = dev_id;
+	}
+
+	return 0;
+}
+
+static int support_vendor_match_id(struct usb_device *udev,
+		const struct device_id *id)
+{
+	script_item_u val;
+	script_item_value_type_e type;
+	int device_count;
+
+	type = script_get_item("usb_special_device", "vendor_support_count", &val);
+	if (SCIRPT_ITEM_VALUE_TYPE_INT != type) {
+		return -ENODEV;
+	}
+	device_count = val.val;
+
+	while (device_count > 0) {
+		if (udev->descriptor.idVendor == id->idVendor) {
+			return 0;
+		}
+		device_count--;
+		id++;
+	}
+
+	return 1;
+}
+
+#ifdef CONFIG_USB_SPECIAL_DEVICE_WITHOUT_USB_MOUSE
+#include <linux/hid.h>
+int match_mouse_device(struct usb_device *udev)
+{
+	int ret = 1;
+
+	/*
+	 * Before you read this function
+	 * you need to know the USB descriptor architecture :
+	 *
+	 * USB descriptor architecture
+	 * Device Descriptor
+	 *  |-> Configuration Descriptor
+	 *       |-> Interface Descritor
+	 *            |-> Alternate Settings
+	 *                 |-> Endpoint Descripor
+	 * 
+	 * to check if a usb_device is a mouse device
+	 * we must traverse all alternate settings(cintfc->altsetting)
+	 * 
+	 * ret : 1 if udev is a mouse device, 0 if its not
+	 *       also return 1 if there is any problem during traversing
+	 */
+
+	int cfgno = 0;
+	for (cfgno = 0; cfgno < udev->descriptor.bNumConfigurations; ++cfgno) {
+		struct usb_host_config *cfg = &udev->config[cfgno];
+		if (!cfg) return ret;
+
+		int cintfno = 0;
+		for (cintfno = 0; cintfno < cfg->desc.bNumInterfaces; ++cintfno) {
+			struct usb_interface_cache  *cintfc = cfg->intf_cache[cintfno];
+			if (!cintfc) return ret;
+
+			int interfaceno = 0;
+			for (interfaceno = 0; interfaceno < cintfc->num_altsetting; ++interfaceno) {
+				struct usb_host_interface *interface = &cintfc->altsetting[interfaceno];
+				if (!interface) return ret;
+
+				// check if device is USB mouse or not
+				if ((interface->desc.bInterfaceClass    == USB_INTERFACE_CLASS_HID) && \
+					(interface->desc.bInterfaceProtocol == USB_INTERFACE_PROTOCOL_MOUSE))
+					ret = 0;
+			}
+		}
+	}
+
+	return ret;
+}
+#endif //CONFIG_USB_SPECIAL_DEVICE_WITHOUT_USB_MOUSE
+#endif //CONFIG_USB_SPECIAL_DEVICE
 
 static inline int hub_is_superspeed(struct usb_device *hdev)
 {
@@ -184,19 +358,6 @@ EXPORT_SYMBOL_GPL(ehci_cf_port_reset_rwsem);
 
 static void hub_release(struct kref *kref);
 static int usb_reset_and_verify_device(struct usb_device *udev);
-
-#ifdef CONFIG_USB_SPECIAL_DEVICE
-static int special_match_id(struct usb_device *udev,
-		const struct device_id *id)
-{
-	for (; id->idVendor; id++) {
-		if ((udev->descriptor.idVendor == id->idVendor) && (udev->descriptor.idProduct == id->idProduct))
-			return 0;
-	}
-
-	return 1;
-}
-#endif
 
 static inline char *portspeed(struct usb_hub *hub, int portstatus)
 {
@@ -1472,24 +1633,7 @@ static int hub_probe(struct usb_interface *intf, const struct usb_device_id *id)
 	}
 
 	dev_info(&hdev->dev,"hdev->level=%d\n", hdev->level);
-	if(hdev->level == 2) { //level deep
-		//USB HUB只支持指定的厂商
-		dev_info(&hdev->dev, "New USB device found, idVendor=%04x, idProduct=%04x\n",
-				le16_to_cpu(hdev->descriptor.idVendor),
-				le16_to_cpu(hdev->descriptor.idProduct));
-#if 0 //需要根据hub的ID 再填写
-		if((le16_to_cpu(hdev->descriptor.idVendor) != 0x1a40) ||
-				le16_to_cpu(hdev->descriptor.idProduct) != 0x0101) {
-			dev_err(&hdev->dev, "ignoring external hub\n");
-			return -ENODEV;
-		}
-#endif
-	} else if(hdev->level > 2){
-		dev_err(&intf->dev,"Unsupported hub:hub nested too deep \n");
-		return -E2BIG;
-	}
-
-	if (hdev->level == MAX_TOPO_LEVEL) {
+	if (hdev->level > MAX_TOPO_LEVEL) {
 		dev_err(&intf->dev,
 				"Unsupported bus topology: hub nested too deep\n");
 		return -E2BIG;
@@ -1579,9 +1723,18 @@ hub_ioctl(struct usb_interface *intf, unsigned int code, void *user_data)
 
 		return info->nports + 1;
 		}
-
+		break;
+#ifdef CONFIG_USB_SPECIAL_DEVICE
+	case USBDEVFS_SET_HUB_ID_FILTER: {
+		unsigned int *enable = user_data;
+		set_hub_id_filter(*(enable));
+		return 0;
+	}
+		break;
+#endif
 	default:
 		return -ENOSYS;
+		break;
 	}
 }
 
@@ -2101,6 +2254,19 @@ int usb_new_device(struct usb_device *udev)
 	usb_disable_autosuspend(udev);
 
 	err = usb_enumerate_device(udev);	/* Read descriptors */
+#ifdef CONFIG_USB_SPECIAL_DEVICE
+	if (udev->parent &&
+		g_feature_enable &&
+		special_match_id(udev, special_id_list) &&
+		support_vendor_match_id(udev, support_vendor_id_list) &&
+#ifdef CONFIG_USB_SPECIAL_DEVICE_WITHOUT_USB_MOUSE
+		match_mouse_device(udev)
+#endif  //CONFIG_USB_SPECIAL_DEVICE_WITHOUT_USB_MOUSE
+	   ) {
+		err = -EINVAL;
+		goto fail;
+	}
+#endif //CONFIG_USB_SPECIAL_DEVICE
 	if (err < 0)
 		goto fail;
 	dev_dbg(&udev->dev, "udev %d, busnum %d, minor = %d\n",
@@ -3387,13 +3553,7 @@ hub_port_init (struct usb_hub *hub, struct usb_device *udev, int port1,
 			retval = -ENOMSG;
 		goto fail;
 	}
-#ifdef CONFIG_USB_SPECIAL_DEVICE
-	if(special_match_id(udev, special_id_list)) {
-		if (retval >= 0)
-			retval = -EINVAL;
-		goto fail;
-	}
-#endif
+
 	if (udev->wusb == 0 && le16_to_cpu(udev->descriptor.bcdUSB) >= 0x0201) {
 		retval = usb_get_bos_descriptor(udev);
 		if (!retval) {
@@ -3501,10 +3661,7 @@ static void hub_port_connect_change(struct usb_hub *hub, int port1,
 			le16_to_cpu(hub->descriptor->wHubCharacteristics);
 	struct usb_device *udev;
 	int status, i;
-	int count=0;
-	int retry_count = 3;
 
-retry:
 	dev_dbg (hub_dev,
 		"port %d, status %04x, change %04x, %s\n",
 		port1, portstatus, portchange, portspeed(hub, portstatus));
@@ -3719,13 +3876,6 @@ loop:
 				port1);
  
 done:
-#ifdef USED_MA8601
-	hub_port_status(hub, port1,&portstatus, &portchange);
-	if(count < retry_count) {
-		count++;
-		goto retry;
-	}
-#endif
 	hub_port_disable(hub, port1, 1);
 	if (hcd->driver->relinquish_port && !hub->hdev->parent)
 		hcd->driver->relinquish_port(hcd, port1);
@@ -4075,6 +4225,10 @@ static struct usb_driver hub_driver = {
 
 int usb_hub_init(void)
 {
+#ifdef CONFIG_USB_SPECIAL_DEVICE
+	set_special_id_list();
+	set_support_vendor_id_list();
+#endif
 	if (usb_register(&hub_driver) < 0) {
 		printk(KERN_ERR "%s: can't register hub driver\n",
 			usbcore_name);

@@ -16,7 +16,7 @@ __disp_clk_t disp_clk_mod_tbl[] =
 	disp_clk_inf(MOD_CLK_LCD0CH0,	"lcd0ch0",	"pll_mipi",	0),
 	disp_clk_inf(MOD_CLK_MIPIDSIS,	"mipidsi",	"pll_video",0),
 	disp_clk_inf(MOD_CLK_MIPIDSIP,	"mipidphy",	"pll_video",150000000),
-	disp_clk_inf(MOD_CLK_IEPDRC0,	"drc0",		"pll_de",	156000000),
+	disp_clk_inf(MOD_CLK_IEPDRC0,	"drc0",		"pll_de",	CONFIG_SUN8IW5P1_CLOCK_DRC0),
 	disp_clk_inf(MOD_CLK_LVDS,		"lvds",		NULL,		0),
 	disp_clk_inf(MOD_CLK_SAT0,		"sat",		NULL,		0),
 };

@@ -2327,11 +2327,13 @@ static int sunxi_hcd_schedule(struct sunxi_hcd *sunxi_hcd,
 			continue;
 		}
 
+#ifdef USB_SUNXI_USB0_OTG_HOST_BULK_TRANSFER
 		if (hw_ep == sunxi_hcd->bulk_ep) {
 			DMSG_WRN("hw_ep == sunxi_hcd->bulk_ep, epnum = %d, sunxi_hcd->nr_endpoints = %d\n",
 				epnum, sunxi_hcd->nr_endpoints);
 			continue;
 		}
+#endif
 
 		if (is_in) {
 			diff = hw_ep->max_packet_sz_rx - qh->maxpacket;

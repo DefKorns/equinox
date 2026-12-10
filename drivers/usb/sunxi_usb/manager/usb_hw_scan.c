@@ -146,6 +146,7 @@ static u32 get_id_state(struct usb_scan_info *info)
 		} else {
 			id_state = info->id_old_state;
 		}
+
 	}
 
 	return id_state;
@@ -399,8 +400,8 @@ static void do_vbus1_id1(struct usb_scan_info *info)
 	return;
 }
 
-#ifdef  SUNXI_USB_FPGA
-static u32 usb_vbus_id_state = 1;
+#if defined (SUNXI_USB_FPGA) || defined (CONFIG_USB_SUNXI_USB0_OTG_WITHOUT_ID_PIN)
+static u32 usb_vbus_id_state = 3;
 __u32 set_vbus_id_state(u32 state)
 {
 	usb_vbus_id_state = state;
@@ -422,7 +423,6 @@ static __u32 get_vbus_id_state(struct usb_scan_info *info)
 	if (get_detect_vbus_state(info) == USB_DET_VBUS_VALID) {
 		x_set_bit(state, 1);
 	}
-
 	return state;
 }
 #endif

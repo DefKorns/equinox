@@ -135,7 +135,7 @@ static struct platform_device sunxi_otg = {
 
 #endif
 
-#ifdef  SUNXI_USB_FPGA
+#if defined (SUNXI_USB_FPGA) || defined (CONFIG_USB_SUNXI_USB0_OTG_WITHOUT_ID_PIN)
 static ssize_t device_chose(struct device * dev,struct device_attribute * attr,char * buf)
 {
 	set_vbus_id_state(3);
@@ -207,7 +207,7 @@ __s32 usbc0_platform_device_init(struct usb_port_info *port_info)
 
 		device_create_file(&sunxi_udc_device.dev, &dev_attr_hw_scan_debug);
 
-#ifdef  SUNXI_USB_FPGA
+#if defined (SUNXI_USB_FPGA) || defined (CONFIG_USB_SUNXI_USB0_OTG_WITHOUT_ID_PIN)
 {
 	int ret = 0;
 	int i = 0;

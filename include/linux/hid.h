@@ -61,8 +61,6 @@
 #define HID_DT_PHYSICAL			(USB_TYPE_CLASS | 0x03)
 
 #define HID_MAX_DESCRIPTOR_SIZE		4096
-#define HID_NUM_MAX	(8)
-#define HID_NUM_MIN	(0)
 
 #ifdef __KERNEL__
 

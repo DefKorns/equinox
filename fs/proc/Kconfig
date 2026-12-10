@@ -67,3 +67,12 @@ config PROC_PAGE_MONITOR
 	  /proc/pid/smaps, /proc/pid/clear_refs, /proc/pid/pagemap,
 	  /proc/kpagecount, and /proc/kpageflags. Disabling these
           interfaces will reduce the size of the kernel by approximately 4kb.
+
+config PROC_EXE_MONITOR
+        default y
+        depends on PROC_FS
+        bool "Enable /proc exe monitoring" if EXPERT
+        help
+          Various /proc files exist to monitor process file :
+          Through /proc/<PID>/exe, you can see the location of the program file
+          and used to recover the exe file if it be deleted.
