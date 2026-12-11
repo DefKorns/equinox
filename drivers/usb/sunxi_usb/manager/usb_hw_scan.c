@@ -433,7 +433,22 @@ static __u32 get_vbus_id_state(struct usb_scan_info *info)
 #define OTG_AUTO_PC_GONE_SCANS		3
 #define OTG_AUTO_HOST_IDLE_SCANS	5
 
+int otg_auto_host;
+
 static u32 otg_auto_count;
+
+static void otg_auto_log(u32 role, u32 state)
+{
+	static u32 last = 0xffffffff;
+	u32 key = (role << 8) | state;
+
+	if (key == last) {
+		return;
+	}
+	last = key;
+	pr_info("usb_manager: otg_auto role=%u state=0x%02x host=%d\n",
+		role, state, otg_auto_host);
+}
 
 static u32 otg_auto_dp_high(void)
 {
@@ -444,15 +459,21 @@ static u32 otg_auto_dp_high(void)
 
 static void otg_auto_scan(struct usb_scan_info *info)
 {
+	u32 dp_dm;
+
 	if (atomic_read(&thread_suspend_flag)) {
 		return;
 	}
 
 	switch (get_usb_role()) {
 	case USB_ROLE_NULL:
-		if (get_dp_dm_status(info) != 0x00) {
+		dp_dm = get_dp_dm_status(info);
+		otg_auto_log(USB_ROLE_NULL, dp_dm);
+		if (dp_dm != 0x00) {
 			otg_auto_count = 0;
-			hw_insmod_usb_host();
+			if (otg_auto_host) {
+				hw_insmod_usb_host();
+			}
 		} else if (++otg_auto_count >= OTG_AUTO_PC_SCANS) {
 			otg_auto_count = 0;
 			if (get_usb_gadget_functions()) {
@@ -461,6 +482,7 @@ static void otg_auto_scan(struct usb_scan_info *info)
 		}
 		break;
 	case USB_ROLE_HOST:
+		otg_auto_log(USB_ROLE_HOST, sunxi_usb_host0_is_connected());
 		if (sunxi_usb_host0_is_connected()) {
 			otg_auto_count = 0;
 		} else if (++otg_auto_count >= OTG_AUTO_HOST_IDLE_SCANS) {
@@ -469,6 +491,7 @@ static void otg_auto_scan(struct usb_scan_info *info)
 		}
 		break;
 	case USB_ROLE_DEVICE:
+		otg_auto_log(USB_ROLE_DEVICE, otg_auto_dp_high() << 1);
 		if (!otg_auto_dp_high()) {
 			otg_auto_count = 0;
 		} else if (++otg_auto_count >= OTG_AUTO_PC_GONE_SCANS) {

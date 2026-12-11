@@ -181,6 +181,26 @@ static ssize_t otg_hw_scan_debug(struct device *dev, struct device_attribute *at
 }
 static DEVICE_ATTR(hw_scan_debug, 0644, show_otg_hw_scan_debug, otg_hw_scan_debug);
 
+#ifdef CONFIG_USB_SUNXI_USB0_OTG_AUTO
+static ssize_t show_otg_auto_host(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	return sprintf(buf, "%d\n", otg_auto_host);
+}
+
+static ssize_t store_otg_auto_host(struct device *dev, struct device_attribute *attr,
+							const char *buf, size_t count)
+{
+	int value = 0;
+
+	if (sscanf(buf, "%d", &value) != 1)
+		return -EINVAL;
+	otg_auto_host = !!value;
+
+	return count;
+}
+static DEVICE_ATTR(otg_auto_host, 0644, show_otg_auto_host, store_otg_auto_host);
+#endif
+
 
 __s32 usbc0_platform_device_init(struct usb_port_info *port_info)
 {
@@ -206,6 +226,9 @@ __s32 usbc0_platform_device_init(struct usb_port_info *port_info)
 		platform_device_register(&sunxi_hcd_device);
 
 		device_create_file(&sunxi_udc_device.dev, &dev_attr_hw_scan_debug);
+#ifdef CONFIG_USB_SUNXI_USB0_OTG_AUTO
+		device_create_file(&sunxi_udc_device.dev, &dev_attr_otg_auto_host);
+#endif
 
 #ifdef  SUNXI_USB_FPGA
 {
