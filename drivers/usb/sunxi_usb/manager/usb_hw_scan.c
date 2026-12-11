@@ -431,11 +431,13 @@ static __u32 get_vbus_id_state(struct usb_scan_info *info)
 #if defined(CONFIG_USB_SUNXI_USB0_OTG_AUTO) && !defined(SUNXI_USB_FPGA)
 #define OTG_AUTO_PC_SCANS		2
 #define OTG_AUTO_PC_GONE_SCANS		3
-#define OTG_AUTO_HOST_IDLE_SCANS	5
+#define OTG_AUTO_HOST_IDLE_SCANS	2
+#define OTG_AUTO_IDLE_SCANS		5
 
 int otg_auto_host;
 
 static u32 otg_auto_count;
+static u32 otg_auto_idle;
 
 static void otg_auto_log(u32 role, u32 state)
 {
@@ -471,10 +473,14 @@ static void otg_auto_scan(struct usb_scan_info *info)
 		otg_auto_log(USB_ROLE_NULL, dp_dm);
 		if (dp_dm != 0x00) {
 			otg_auto_count = 0;
-			if (otg_auto_host) {
+			if (otg_auto_host && ++otg_auto_idle >= OTG_AUTO_IDLE_SCANS) {
+				otg_auto_idle = 0;
 				hw_insmod_usb_host();
 			}
-		} else if (++otg_auto_count >= OTG_AUTO_PC_SCANS) {
+			break;
+		}
+		otg_auto_idle = 0;
+		if (++otg_auto_count >= OTG_AUTO_PC_SCANS) {
 			otg_auto_count = 0;
 			if (get_usb_gadget_functions()) {
 				hw_insmod_usb_device();
