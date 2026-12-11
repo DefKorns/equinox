@@ -30,6 +30,10 @@
 #include <asm/byteorder.h>
 
 #include "usb.h"
+#ifdef CONFIG_USB_SPECIAL_DEVICE
+#include <mach/sys_config.h>
+#include <linux/hid.h>
+#endif
 
 /* if we are in debug mode, always announce new devices */
 #ifdef DEBUG
@@ -190,6 +194,113 @@ static void hub_release(struct kref *kref);
 static int usb_reset_and_verify_device(struct usb_device *udev);
 
 #ifdef CONFIG_USB_SPECIAL_DEVICE
+#define SCRIPT_FILTER_MAX_TOPO_LEVEL	3
+#define SCRIPT_FILTER_MAX_ENTRIES	64
+
+static struct device_id script_special_list[SCRIPT_FILTER_MAX_ENTRIES];
+static struct device_id script_vendor_list[SCRIPT_FILTER_MAX_ENTRIES];
+static int script_special_count;
+static int script_vendor_count;
+static bool script_filter_in_use;
+static int g_feature_enable = 1;
+
+static void set_hub_id_filter(unsigned int enable)
+{
+	g_feature_enable = enable ? 1 : 0;
+}
+
+static int script_get_int(const char *name, int *out)
+{
+	script_item_u val;
+
+	if (script_get_item("usb_special_device", (char *)name, &val) !=
+			SCIRPT_ITEM_VALUE_TYPE_INT)
+		return -ENODEV;
+	*out = val.val;
+	return 0;
+}
+
+static void script_load_filter(void)
+{
+	char name[24];
+	int declared, vid, pid, i;
+
+	if (script_get_int("device_count", &declared))
+		return;
+
+	for (i = 0; i < declared && i < SCRIPT_FILTER_MAX_ENTRIES; i++) {
+		snprintf(name, sizeof(name), "device%d_vid", i);
+		if (script_get_int(name, &vid))
+			break;
+		snprintf(name, sizeof(name), "device%d_pid", i);
+		if (script_get_int(name, &pid))
+			break;
+		script_special_list[i].idVendor = vid;
+		script_special_list[i].idProduct = pid;
+		script_special_count = i + 1;
+	}
+
+	if (script_get_int("vendor_support_count", &declared))
+		declared = 0;
+	for (i = 0; i < declared && i < SCRIPT_FILTER_MAX_ENTRIES; i++) {
+		snprintf(name, sizeof(name), "vendor_support_%d", i);
+		if (script_get_int(name, &vid))
+			break;
+		script_vendor_list[i].idVendor = vid;
+		script_vendor_count = i + 1;
+	}
+
+	script_filter_in_use = true;
+}
+
+#ifdef CONFIG_USB_SPECIAL_DEVICE_WITHOUT_USB_MOUSE
+static bool script_filter_is_mouse(struct usb_device *udev)
+{
+	int cfgno, intfno, altno;
+
+	for (cfgno = 0; cfgno < udev->descriptor.bNumConfigurations; cfgno++) {
+		struct usb_host_config *cfg = &udev->config[cfgno];
+
+		for (intfno = 0; intfno < cfg->desc.bNumInterfaces; intfno++) {
+			struct usb_interface_cache *cache = cfg->intf_cache[intfno];
+
+			if (!cache)
+				continue;
+			for (altno = 0; altno < cache->num_altsetting; altno++) {
+				struct usb_interface_descriptor *d =
+					&cache->altsetting[altno].desc;
+
+				if (d->bInterfaceClass == USB_INTERFACE_CLASS_HID &&
+				    d->bInterfaceProtocol == USB_INTERFACE_PROTOCOL_MOUSE)
+					return true;
+			}
+		}
+	}
+	return false;
+}
+#endif
+
+static int script_filter_rejects(struct usb_device *udev)
+{
+	int i;
+
+	for (i = 0; i < script_special_count; i++) {
+		if (udev->descriptor.idVendor == script_special_list[i].idVendor &&
+		    udev->descriptor.idProduct == script_special_list[i].idProduct)
+			return 0;
+	}
+	for (i = 0; i < script_vendor_count; i++) {
+		if (udev->descriptor.idVendor == script_vendor_list[i].idVendor)
+			return 0;
+	}
+#ifdef CONFIG_USB_SPECIAL_DEVICE_WITHOUT_USB_MOUSE
+	if (script_filter_is_mouse(udev))
+		return 0;
+#endif
+	return 1;
+}
+
+
 static int special_match_id(struct usb_device *udev,
 		const struct device_id *id)
 {
@@ -1476,6 +1587,15 @@ static int hub_probe(struct usb_interface *intf, const struct usb_device_id *id)
 	}
 
 	dev_info(&hdev->dev,"hdev->level=%d\n", hdev->level);
+#ifdef CONFIG_USB_SPECIAL_DEVICE
+	if (script_filter_in_use) {
+		if (hdev->level > SCRIPT_FILTER_MAX_TOPO_LEVEL) {
+			dev_err(&intf->dev,
+					"Unsupported bus topology: hub nested too deep\n");
+			return -E2BIG;
+		}
+	} else
+#endif
 	if(hdev->level == 2) { //level deep
 		//USB HUB只支持指定的厂商
 		dev_info(&hdev->dev, "New USB device found, idVendor=%04x, idProduct=%04x\n",
@@ -1493,6 +1613,9 @@ static int hub_probe(struct usb_interface *intf, const struct usb_device_id *id)
 		return -E2BIG;
 	}
 
+#ifdef CONFIG_USB_SPECIAL_DEVICE
+	if (!script_filter_in_use)
+#endif
 	if (hdev->level == MAX_TOPO_LEVEL) {
 		dev_err(&intf->dev,
 				"Unsupported bus topology: hub nested too deep\n");
@@ -1583,7 +1706,11 @@ hub_ioctl(struct usb_interface *intf, unsigned int code, void *user_data)
 
 		return info->nports + 1;
 		}
-
+#ifdef CONFIG_USB_SPECIAL_DEVICE
+	case USBDEVFS_SET_HUB_ID_FILTER:
+		set_hub_id_filter(*(unsigned int *)user_data);
+		return 0;
+#endif
 	default:
 		return -ENOSYS;
 	}
@@ -2107,6 +2234,13 @@ int usb_new_device(struct usb_device *udev)
 	err = usb_enumerate_device(udev);	/* Read descriptors */
 	if (err < 0)
 		goto fail;
+#ifdef CONFIG_USB_SPECIAL_DEVICE
+	if (script_filter_in_use && udev->parent && g_feature_enable &&
+			script_filter_rejects(udev)) {
+		err = -EINVAL;
+		goto fail;
+	}
+#endif
 	dev_dbg(&udev->dev, "udev %d, busnum %d, minor = %d\n",
 			udev->devnum, udev->bus->busnum,
 			(((udev->bus->busnum-1) * 128) + (udev->devnum-1)));
@@ -3392,7 +3526,7 @@ hub_port_init (struct usb_hub *hub, struct usb_device *udev, int port1,
 		goto fail;
 	}
 #ifdef CONFIG_USB_SPECIAL_DEVICE
-	if(special_match_id(udev, special_id_list)) {
+	if (!script_filter_in_use && special_match_id(udev, special_id_list)) {
 		if (retval >= 0)
 			retval = -EINVAL;
 		goto fail;
@@ -3724,7 +3858,13 @@ loop:
  
 done:
 #ifdef USED_MA8601
+#ifdef CONFIG_USB_SPECIAL_DEVICE
+	if (!script_filter_in_use)
+#endif
 	hub_port_status(hub, port1,&portstatus, &portchange);
+#ifdef CONFIG_USB_SPECIAL_DEVICE
+	if (!script_filter_in_use)
+#endif
 	if(count < retry_count) {
 		count++;
 		goto retry;
@@ -4079,6 +4219,9 @@ static struct usb_driver hub_driver = {
 
 int usb_hub_init(void)
 {
+#ifdef CONFIG_USB_SPECIAL_DEVICE
+	script_load_filter();
+#endif
 	if (usb_register(&hub_driver) < 0) {
 		printk(KERN_ERR "%s: can't register hub driver\n",
 			usbcore_name);

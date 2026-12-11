@@ -153,4 +153,14 @@ config	USB_SPECIAL_DEVICE
 	depends on USB
 	default n
 	help
-	if you say Y here,then only support special device!!!
+	  If you say Y here, then only support special device!!!
+
+config	USB_SPECIAL_DEVICE_WITHOUT_USB_MOUSE
+	bool "Pass all USB mouse"
+	depends on USB_SPECIAL_DEVICE
+	default n
+	help
+	  If you say Y here, all USB mouse device will passed
+	  even the device is not on the special device list.
+
+	  If you are unsure about this, say N here.
