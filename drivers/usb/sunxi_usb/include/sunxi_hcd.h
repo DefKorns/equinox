@@ -89,6 +89,7 @@ typedef struct sunxi_hcd_platform_data {
 
 int sunxi_usb_host0_enable(void);
 int sunxi_usb_host0_disable(void);
+int sunxi_usb_host0_is_connected(void);
 
 int sunxi_usb_disable_hcd0(void);
 int sunxi_usb_enable_hcd0(void);

@@ -1496,6 +1496,12 @@ int sunxi_usb_host0_enable(void)
 }
 EXPORT_SYMBOL(sunxi_usb_host0_enable);
 
+int sunxi_usb_host0_is_connected(void)
+{
+	return g_sunxi_hcd0 && g_sunxi_hcd0->is_connected;
+}
+EXPORT_SYMBOL(sunxi_usb_host0_is_connected);
+
 static void sunxi_hcd_wait_for_disconnect(struct sunxi_hcd *sunxi_hcd)
 {
 	int cnt = 0;

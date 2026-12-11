@@ -40,6 +40,7 @@
 #include <mach/platform.h>
 
 #include  "../include/sunxi_usb_config.h"
+#include  "../include/sunxi_hcd.h"
 #include  "usb_manager.h"
 #include  "usb_hw_scan.h"
 #include  "usb_msg_center.h"
@@ -427,6 +428,60 @@ static __u32 get_vbus_id_state(struct usb_scan_info *info)
 }
 #endif
 
+#if defined(CONFIG_USB_SUNXI_USB0_OTG_AUTO) && !defined(SUNXI_USB_FPGA)
+#define OTG_AUTO_PC_SCANS		2
+#define OTG_AUTO_PC_GONE_SCANS		3
+#define OTG_AUTO_HOST_IDLE_SCANS	5
+
+static u32 otg_auto_count;
+
+static u32 otg_auto_dp_high(void)
+{
+	u32 reg_val = USBC_Readl(USBC_REG_ISCR(SUNXI_USB_OTG_VBASE));
+
+	return (reg_val >> USBC_BP_ISCR_EXT_DP_STATUS) & 0x01;
+}
+
+static void otg_auto_scan(struct usb_scan_info *info)
+{
+	if (atomic_read(&thread_suspend_flag)) {
+		return;
+	}
+
+	switch (get_usb_role()) {
+	case USB_ROLE_NULL:
+		if (get_dp_dm_status(info) != 0x00) {
+			otg_auto_count = 0;
+			hw_insmod_usb_host();
+		} else if (++otg_auto_count >= OTG_AUTO_PC_SCANS) {
+			otg_auto_count = 0;
+			if (get_usb_gadget_functions()) {
+				hw_insmod_usb_device();
+			}
+		}
+		break;
+	case USB_ROLE_HOST:
+		if (sunxi_usb_host0_is_connected()) {
+			otg_auto_count = 0;
+		} else if (++otg_auto_count >= OTG_AUTO_HOST_IDLE_SCANS) {
+			otg_auto_count = 0;
+			hw_rmmod_usb_host();
+		}
+		break;
+	case USB_ROLE_DEVICE:
+		if (!otg_auto_dp_high()) {
+			otg_auto_count = 0;
+		} else if (++otg_auto_count >= OTG_AUTO_PC_GONE_SCANS) {
+			otg_auto_count = 0;
+			hw_rmmod_usb_device();
+		}
+		break;
+	default:
+		DMSG_PANIC("ERR: unkown usb role(%d)\n", get_usb_role());
+	}
+}
+#endif
+
 static void vbus_id_hw_scan(struct usb_scan_info *info)
 {
 	__u32 vbus_id_state = 0;
@@ -493,6 +548,10 @@ __s32 usb_hw_scan_init(struct usb_cfg *cfg)
 			__usb_hw_scan = vbus_id_hw_scan;
 		}
 #else
+#ifdef CONFIG_USB_SUNXI_USB0_OTG_AUTO
+		__usb_hw_scan = otg_auto_scan;
+		break;
+#endif
 		{
 			switch(port_info->detect_type) {
 			case USB_DETECT_TYPE_DP_DM:
@@ -593,6 +652,11 @@ __s32 usb_hw_scan_exit(struct usb_cfg *cfg)
 #else
 __s32 usb_hw_scan_exit(struct usb_cfg *cfg)
 {
+#ifdef CONFIG_USB_SUNXI_USB0_OTG_AUTO
+	if (cfg->port[0].port_type == USB_PORT_TYPE_OTG) {
+		return 0;
+	}
+#endif
 	if (cfg->port[0].id.valid) {
 		gpio_free(cfg->port[0].id.gpio_set.gpio.gpio);
 	}

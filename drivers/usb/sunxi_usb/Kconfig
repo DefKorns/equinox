@@ -75,6 +75,16 @@ config USB_SUNXI_USB0_OTG_FORCE
         Override a device-only port type in script.bin with OTG when
         the script uses VBUS and ID detection and the ID pin is valid.
 
+config USB_SUNXI_USB0_OTG_AUTO
+    boolean "switch usb0 between host and device by itself"
+    depends on USB_SUNXI_USB0_OTG
+    default n
+    help
+        For boards without a usable ID pin. Port 0 starts as host, drops
+        to idle when nothing is plugged in and checks the data lines for
+        a PC; a PC makes it a device, a device that disappears or a
+        host with nothing attached sends it back to idle.
+
 config USB_SUNXI_USB_DEBUG
     tristate "SUNXI USB driver debug message"
     depends on USB_SUNXI_USB
