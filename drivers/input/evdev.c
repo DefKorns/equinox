@@ -24,6 +24,7 @@
 #include <linux/major.h>
 #include <linux/device.h>
 #include <linux/wakelock.h>
+#include <mach/sys_config.h>
 #include "input-compat.h"
 
 struct evdev {
@@ -1023,6 +1024,14 @@ static bool evdev_same_port(struct evdev *other, struct input_dev *dev)
 	return !strncmp(a, b, n) && (a[n] == ':' || a[n] == '\0');
 }
 
+static bool evdev_has_fixed_slots(void)
+{
+	script_item_u val;
+
+	return script_get_item("usb_special_device", "device_count", &val) !=
+		SCIRPT_ITEM_VALUE_TYPE_INT;
+}
+
 /*
  * Create new evdev device. Note that input core serializes calls
  * to connect and disconnect so we don't need to lock evdev_table here.
@@ -1033,10 +1042,11 @@ static int evdev_connect(struct input_handler *handler, struct input_dev *dev,
 	struct evdev *evdev;
 	int minor;
 	int free_minor;
+	bool fixed_slots = evdev_has_fixed_slots();
 	int error;
 
 	for (minor = 0; minor < EVDEV_MINORS; minor++) {
-		if(minor >3 && minor < 14) //event4~event13 reserved for joystick
+		if (fixed_slots && minor > 3 && minor < 14)
 			continue;
 		if (!evdev_table[minor])
 			break;
@@ -1044,7 +1054,7 @@ static int evdev_connect(struct input_handler *handler, struct input_dev *dev,
 
 	free_minor = minor;
 
-	if(dev->dev.parent) {
+	if (fixed_slots && dev->dev.parent) {
 		if (!strncmp(dev_name(dev->dev.parent),"1-1.2:",6)) {
 			minor = 4;
 		}
@@ -1107,7 +1117,7 @@ static int evdev_connect(struct input_handler *handler, struct input_dev *dev,
 
 	}
 
-	if (first_free && dev->dev.parent && minor >= 4 && minor <= 13) {
+	if (fixed_slots && first_free && dev->dev.parent && minor >= 4 && minor <= 13) {
 		int slot;
 
 		for (slot = 4; slot <= 13; slot++) {
