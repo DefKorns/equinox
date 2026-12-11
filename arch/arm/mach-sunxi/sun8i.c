@@ -176,7 +176,7 @@ static struct platform_device sunxi_pmu_dev = {
 	.resource = &sunxi_pmu_res,
 };
 #endif
-#if defined(CONFIG_KEYBOARD_GPIO)
+#if defined(CONFIG_KEYBOARD_GPIO) || defined(CONFIG_KEYBOARD_GPIO_POLLED)
 /* Labels according to the SmartQ manual */
 static struct gpio_keys_button gpio_buttons[30];
 #if 0
@@ -272,7 +272,11 @@ static struct gpio_keys_platform_data gpio_buttons_data  = {
 };
 
 static struct platform_device gpio_buttons_device  = {
+#if defined(CONFIG_KEYBOARD_GPIO)
 	.name		= "gpio-keys",
+#else
+	.name		= "gpio-keys-polled",
+#endif
 	.id		= 0,
 	.num_resources	= 0,
 	.dev		= {
@@ -288,7 +292,7 @@ static struct platform_device *sunxi_dev[] __initdata = {
 #if defined(CONFIG_CPU_HAS_PMU)
 	&sunxi_pmu_dev,
 #endif
-#if defined(CONFIG_KEYBOARD_GPIO)
+#if defined(CONFIG_KEYBOARD_GPIO) || defined(CONFIG_KEYBOARD_GPIO_POLLED)
 	&gpio_buttons_device,
 #endif
 };
@@ -440,7 +444,7 @@ static void __init sunxi_dev_init(void)
 	script_item_value_type_e type;
 	script_item_u val;
 	//int key_cnt = 0;
-	char key_io[16], key_code[16];
+	char key_io[25], key_code[25], key_debounce[25];
 	int i;
 
 	type = script_get_item("gpiokey_para", "key_cnt", &val);
@@ -451,6 +455,15 @@ static void __init sunxi_dev_init(void)
 
 	gpio_buttons_data.nbuttons = val.val;
 	printk("%s %d gpio_buttons_data.nbuttons=%d \n", __func__, __LINE__, gpio_buttons_data.nbuttons);
+
+#if defined(CONFIG_KEYBOARD_GPIO_POLLED)
+	type = script_get_item("gpiokey_para", "poll_interval", &val);
+	if(SCIRPT_ITEM_VALUE_TYPE_INT == type){
+		gpio_buttons_data.poll_interval = val.val;
+		gpio_buttons_device.name = "gpio-keys-polled";
+	}
+#endif
+
 	for(i=0; i<gpio_buttons_data.nbuttons; i++){
 #if 1
 		sprintf(key_io, "key%d_io", i);
@@ -471,8 +484,11 @@ static void __init sunxi_dev_init(void)
 
 		gpio_buttons[i].code = val.val;
 		
+		sprintf(key_debounce, "key%d_debounce_interval", i);
+		type = script_get_item("gpiokey_para", key_debounce, &val);
+		gpio_buttons[i].debounce_interval = (SCIRPT_ITEM_VALUE_TYPE_INT == type) ? val.val : 5;
+
 		gpio_buttons[i].active_low = 1;
-		gpio_buttons[i].debounce_interval = 5;
 		gpio_buttons[i].type = EV_KEY;
 
 #endif		
