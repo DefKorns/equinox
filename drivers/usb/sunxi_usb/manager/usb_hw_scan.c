@@ -429,15 +429,14 @@ static __u32 get_vbus_id_state(struct usb_scan_info *info)
 #endif
 
 #if defined(CONFIG_USB_SUNXI_USB0_OTG_AUTO) && !defined(SUNXI_USB_FPGA)
-#define OTG_AUTO_PC_SCANS		2
+#define OTG_AUTO_PC_SCANS		4
 #define OTG_AUTO_PC_GONE_SCANS		3
-#define OTG_AUTO_HOST_IDLE_SCANS	2
-#define OTG_AUTO_IDLE_SCANS		5
-
-int otg_auto_host;
+#define OTG_AUTO_BOOT_DECIDE_SCANS	10
+#define OTG_AUTO_HOST_SETTLE_SCANS	3
 
 static u32 otg_auto_count;
-static u32 otg_auto_idle;
+static u32 otg_auto_boot_scans;
+static u32 otg_auto_pc_seen;
 
 static void otg_auto_log(u32 role, u32 state)
 {
@@ -448,8 +447,24 @@ static void otg_auto_log(u32 role, u32 state)
 		return;
 	}
 	last = key;
-	pr_info("usb_manager: otg_auto role=%u state=0x%02x host=%d\n",
-		role, state, otg_auto_host);
+	pr_info("usb_manager: otg_auto role=%u state=0x%02x pc_seen=%u\n",
+		role, state, otg_auto_pc_seen);
+}
+
+static void otg_auto_reset_usb0(void)
+{
+	u32 ccmu_base = (u32 __force)SUNXI_CCM_VBASE;
+	u32 val;
+
+	val = USBC_Readl(ccmu_base + 0xcc);
+	USBC_Writel(val & ~(1 << 0), ccmu_base + 0xcc);
+	val = USBC_Readl(ccmu_base + 0x2c0);
+	USBC_Writel(val & ~(1 << 24), ccmu_base + 0x2c0);
+	udelay(100);
+	USBC_Writel(val | (1 << 24), ccmu_base + 0x2c0);
+	val = USBC_Readl(ccmu_base + 0xcc);
+	USBC_Writel(val | (1 << 0), ccmu_base + 0xcc);
+	udelay(100);
 }
 
 static u32 otg_auto_dp_high(void)
@@ -462,39 +477,37 @@ static u32 otg_auto_dp_high(void)
 static void otg_auto_scan(struct usb_scan_info *info)
 {
 	u32 dp_dm;
+	enum usb_role role = get_usb_role();
 
 	if (atomic_read(&thread_suspend_flag)) {
 		return;
 	}
 
-	switch (get_usb_role()) {
+	switch (role) {
 	case USB_ROLE_NULL:
 		dp_dm = get_dp_dm_status(info);
 		otg_auto_log(USB_ROLE_NULL, dp_dm);
-		if (dp_dm != 0x00) {
+		if (dp_dm == 0x00) {
+			if (++otg_auto_count >= OTG_AUTO_PC_SCANS) {
+				otg_auto_pc_seen = 1;
+			}
+		} else {
 			otg_auto_count = 0;
-			if (otg_auto_host && ++otg_auto_idle >= OTG_AUTO_IDLE_SCANS) {
-				otg_auto_idle = 0;
-				hw_insmod_usb_host();
+		}
+		if (otg_auto_pc_seen) {
+			if (get_usb_gadget_functions()) {
+				otg_auto_reset_usb0();
+				hw_insmod_usb_device();
 			}
 			break;
 		}
-		otg_auto_idle = 0;
-		if (++otg_auto_count >= OTG_AUTO_PC_SCANS) {
-			otg_auto_count = 0;
-			if (get_usb_gadget_functions()) {
-				hw_insmod_usb_device();
-			}
+		if (++otg_auto_boot_scans >= OTG_AUTO_BOOT_DECIDE_SCANS) {
+			otg_auto_reset_usb0();
+			hw_insmod_usb_host();
 		}
 		break;
 	case USB_ROLE_HOST:
 		otg_auto_log(USB_ROLE_HOST, sunxi_usb_host0_is_connected());
-		if (sunxi_usb_host0_is_connected()) {
-			otg_auto_count = 0;
-		} else if (++otg_auto_count >= OTG_AUTO_HOST_IDLE_SCANS) {
-			otg_auto_count = 0;
-			hw_rmmod_usb_host();
-		}
 		break;
 	case USB_ROLE_DEVICE:
 		otg_auto_log(USB_ROLE_DEVICE, otg_auto_dp_high() << 1);
@@ -502,11 +515,13 @@ static void otg_auto_scan(struct usb_scan_info *info)
 			otg_auto_count = 0;
 		} else if (++otg_auto_count >= OTG_AUTO_PC_GONE_SCANS) {
 			otg_auto_count = 0;
+			otg_auto_pc_seen = 0;
+			otg_auto_boot_scans = OTG_AUTO_BOOT_DECIDE_SCANS - OTG_AUTO_HOST_SETTLE_SCANS;
 			hw_rmmod_usb_device();
 		}
 		break;
 	default:
-		DMSG_PANIC("ERR: unkown usb role(%d)\n", get_usb_role());
+		DMSG_PANIC("ERR: unkown usb role(%d)\n", role);
 	}
 }
 #endif
