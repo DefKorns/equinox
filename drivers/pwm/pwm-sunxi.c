@@ -32,8 +32,9 @@
 
 
 #elif defined(CONFIG_ARCH_SUN8IW3P1) || defined(CONFIG_ARCH_SUN8IW5P1)
-#define PWM_NUM 2
+#define PWM_NUM 3
 #define PWM_REG_NUM 3
+#define R_PWM_REG_NUM 2
 
 #endif
 
@@ -48,6 +49,9 @@
 typedef unsigned int __u32;
 
 __u32 record_reg[PWM_REG_NUM];
+#ifdef R_PWM_REG_NUM
+static __u32 r_record_reg[R_PWM_REG_NUM];
+#endif
 
 #define sys_get_wvalue(n)   (*((volatile __u32 *)(n)))          /* word input */
 #define sys_put_wvalue(n,c) (*((volatile __u32 *)(n))  = (c))   /* word output */
@@ -86,6 +90,31 @@ static __u32 sunxi_pwm_write_reg(__u32 offset, __u32 value)
     return 0;
 }
 
+#ifdef R_PWM_REG_NUM
+static __u32 sunxi_r_pwm_read_reg(__u32 offset)
+{
+    return sys_get_wvalue(SUNXI_R_PWM_VBASE + offset);
+}
+
+static void sunxi_r_pwm_write_reg(__u32 offset, __u32 value)
+{
+    sys_put_wvalue(SUNXI_R_PWM_VBASE + offset, value);
+}
+
+static __u32 sunxi_pwm_ctl_read(int pwm)
+{
+    return pwm == 2 ? sunxi_r_pwm_read_reg(0) : sunxi_pwm_read_reg(0);
+}
+
+static void sunxi_pwm_ctl_write(int pwm, __u32 value)
+{
+    if (pwm == 2)
+        sunxi_r_pwm_write_reg(0, value);
+    else
+        sunxi_pwm_write_reg(0, value);
+}
+#endif
+
 void sunxi_pwm_get_sys_config(int pwm, struct sunxi_pwm_cfg *sunxi_pwm_cfg)
 {
     char primary_key[25];
@@ -121,22 +150,22 @@ static int sunxi_pwm_set_polarity(struct pwm_chip *chip, struct pwm_device *pwm,
 
 #elif defined(CONFIG_ARCH_SUN8IW3P1) || defined(CONFIG_ARCH_SUN8IW5P1)
 
-    temp = sunxi_pwm_read_reg(0);
+    temp = sunxi_pwm_ctl_read(pwm->pwm);
     if(polarity == PWM_POLARITY_NORMAL) {
         pwm_active_sta[pwm->pwm] = 1;
-        if(pwm->pwm == 0)
+        if(pwm->pwm != 1)
             temp |= 1 << 5;
         else
             temp |= 1 << 20;
         }else {
             pwm_active_sta[pwm->pwm] = 0;
-            if(pwm->pwm == 0)
+            if(pwm->pwm != 1)
                 temp &= ~(1 << 5);
             else
                 temp &= ~(1 << 20);
             }
 
-	sunxi_pwm_write_reg(0, temp);
+	sunxi_pwm_ctl_write(pwm->pwm, temp);
 
 #endif
 
@@ -232,16 +261,19 @@ static int sunxi_pwm_config(struct pwm_chip *chip, struct pwm_device *pwm,
     else
         active_cycles = ((duty_ns / 10000) * entire_cycles + (period_ns /2 / 10000)) / (period_ns/10000);
 
-    temp = sunxi_pwm_read_reg(0);
+    temp = sunxi_pwm_ctl_read(pwm->pwm);
 
-    if(pwm->pwm == 0)
+    if(pwm->pwm != 1)
         temp = (temp & 0xfffffff0) |pre_scal[pre_scal_id][0];
     else
         temp = (temp & 0xfff87fff) |pre_scal[pre_scal_id][0];
 
-    sunxi_pwm_write_reg(0, temp);
+    sunxi_pwm_ctl_write(pwm->pwm, temp);
 
-    sunxi_pwm_write_reg((pwm->pwm + 1)  * 0x04, ((entire_cycles - 1)<< 16) | active_cycles);
+    if(pwm->pwm == 2)
+        sunxi_r_pwm_write_reg(0x04, ((entire_cycles - 1)<< 16) | active_cycles);
+    else
+        sunxi_pwm_write_reg((pwm->pwm + 1)  * 0x04, ((entire_cycles - 1)<< 16) | active_cycles);
 
     pwm_debug("PWM _TEST: duty_ns=%d, period_ns=%d, freq=%d, per_scal=%d, period_reg=0x%x\n", duty_ns, period_ns, freq, pre_scal_id, temp);
 
@@ -291,9 +323,9 @@ static int sunxi_pwm_enable(struct pwm_chip *chip, struct pwm_device *pwm)
 
     #elif defined(CONFIG_ARCH_SUN8IW3P1) || defined(CONFIG_ARCH_SUN8IW5P1)
 
-    temp = sunxi_pwm_read_reg(0);
+    temp = sunxi_pwm_ctl_read(pwm->pwm);
 
-    if(pwm->pwm == 0) {
+    if(pwm->pwm != 1) {
         temp |= 1 << 4;
         temp |= 1 << 6;
         } else {
@@ -301,7 +333,7 @@ static int sunxi_pwm_enable(struct pwm_chip *chip, struct pwm_device *pwm)
             temp |= 1 << 21;
             }
 
-    sunxi_pwm_write_reg(0, temp);
+    sunxi_pwm_ctl_write(pwm->pwm, temp);
 
     #endif
 
@@ -349,9 +381,9 @@ static void sunxi_pwm_disable(struct pwm_chip *chip, struct pwm_device *pwm)
 
     #elif defined(CONFIG_ARCH_SUN8IW3P1) || defined(CONFIG_ARCH_SUN8IW5P1)
 
-    temp = sunxi_pwm_read_reg(0);
+    temp = sunxi_pwm_ctl_read(pwm->pwm);
 
-    if(pwm->pwm == 0) {
+    if(pwm->pwm != 1) {
         temp &= ~(1 << 4);
         temp &= ~(1 << 6);
         } else {
@@ -420,6 +452,8 @@ static int sunxi_pwm_suspend(struct platform_device *pdev, pm_message_t state)
     #elif defined(CONFIG_ARCH_SUN8IW3P1) || defined(CONFIG_ARCH_SUN8IW5P1)
     for(i = 0; i < PWM_REG_NUM; i++)
         record_reg[i] = sunxi_pwm_read_reg(i * 0x4);
+    for(i = 0; i < R_PWM_REG_NUM; i++)
+        r_record_reg[i] = sunxi_r_pwm_read_reg(i * 0x4);
 
     #endif
 
@@ -443,6 +477,8 @@ static int sunxi_pwm_resume(struct platform_device *pdev)
     #elif defined(CONFIG_ARCH_SUN8IW3P1) || defined(CONFIG_ARCH_SUN8IW5P1)
     for(i = 0; i < PWM_REG_NUM; i++)
         sunxi_pwm_write_reg(i * 0x4, record_reg[i]);
+    for(i = R_PWM_REG_NUM - 1; i >= 0; i--)
+        sunxi_r_pwm_write_reg(i * 0x4, r_record_reg[i]);
 
     #endif
 
