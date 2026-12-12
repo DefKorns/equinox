@@ -1050,7 +1050,7 @@ static void linein_jack_events(unsigned long arg)
 		}
 
 #if defined(CONFIG_SWITCH) || defined(CONFIG_ANDROID_SWITCH)
-		if (ret != audio_jack_sts) {
+		if (audio_jack_registered && ret != audio_jack_sts) {
 			audio_jack_sts = ret;
 			switch_set_state(&audio_jack_dev, audio_jack_sts);
 		}
