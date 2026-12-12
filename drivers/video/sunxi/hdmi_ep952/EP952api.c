@@ -79,6 +79,14 @@ void EP_EP952_Reset(void)
     msleep(10);
 }
 
+#ifdef CONFIG_SUNXI_EP952_MINI2
+void EP_EP952_PowerOn(void)
+{
+	hdmi_gpio_config(1, 1);
+	msleep(10);
+}
+#endif
+
 void  EP_HDMI_Set_Audio_Fmt(HDMI_AudFmt_t  Audfmt, HDMI_AudFreq  Audfreq)
 {
 	///////////////////////////////////////////////////////////////

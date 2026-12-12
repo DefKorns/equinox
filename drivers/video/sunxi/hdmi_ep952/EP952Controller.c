@@ -81,10 +81,18 @@ unsigned char is_Cap_YCC444;
 unsigned char is_Cap_YCC422;
 unsigned char is_Forced_Output_RGB;
 
+#ifdef CONFIG_SUNXI_EP952_MINI2
+unsigned char is_Hot_Plug = 0;
+#else
 unsigned char is_Hot_Plug;
+#endif
 unsigned char is_Connected;
 unsigned char is_ReceiverSense;
+#ifdef CONFIG_SUNXI_EP952_MINI2
+unsigned char ChkSum, ConnectionState = 0;
+#else
 unsigned char ChkSum, ConnectionState;
+#endif
 unsigned char EP952_Debug = 0;
 unsigned char edid_retry_count;
 
@@ -118,6 +126,9 @@ void EP952Controller_Initial(PEP952C_REGISTER_MAP pEP952C_RegMap)
 
 	// Save the Logical Hardware Assignment
 	pEP952C_Registers = pEP952C_RegMap;
+#ifdef CONFIG_SUNXI_EP952_MINI2
+	EP_EP952_PowerOn();
+#endif
 
 	// Hardware Reset
 	EP_EP952_Reset();
@@ -135,11 +146,18 @@ void EP952Controller_Initial(PEP952C_REGISTER_MAP pEP952C_RegMap)
 	is_Cap_HDMI = 0;
 	is_Cap_YCC444 = is_Cap_YCC422 = 0;
 	is_Forced_Output_RGB = 0;
+#ifdef CONFIG_SUNXI_EP952_MINI2
+	is_Connected = 0;
+#else
 	is_Connected = 1;
+#endif
 	TX_State = TXS_Search_EDID;
 	HP_ChangeCount = 0;
 	PowerUpCount = 0;
 	is_ReceiverSense = 0;
+#ifdef CONFIG_SUNXI_EP952_MINI2
+	is_Hot_Plug = 0;
+#endif
 
 	// Reset all EP952 parameters
 	pEP952C_Registers->System_Status = 0;
@@ -277,6 +295,11 @@ void EP952Controller_Timer(void)
 
 }
 
+#ifdef CONFIG_SUNXI_EP952_MINI2
+extern int hpd_delay_enable;
+extern int hpd_delay;
+extern int g_ep952_enabled;
+#endif
 void EP952Controller_Task(void)
 {
 	int ignore_edid = 0;
@@ -285,7 +308,9 @@ void EP952Controller_Task(void)
 	// Polling check Hot-Plug status
 	ConnectionState = HDMI_Tx_HTPLG();
 
+#ifndef CONFIG_SUNXI_EP952_MINI2
 	is_Hot_Plug = (ConnectionState == 1)? 1:0;
+#endif
 	is_ReceiverSense = HDMI_Tx_RSEN();
 
 	if(is_Connected != ((ConnectionState)?1:0) )
@@ -298,6 +323,9 @@ void EP952Controller_Task(void)
 		if(HP_ChangeCount++ >= 5)  // Hotplug continuous low 500ms	(10ms x 50)
 		{
 			HP_ChangeCount = 0;
+#ifdef CONFIG_SUNXI_EP952_MINI2
+			is_Hot_Plug = (ConnectionState == 1)? 1:0;
+#endif
 
 			is_Connected = ((ConnectionState)?1:0);
 
@@ -505,6 +533,12 @@ void EP952Controller_Task(void)
 				TX_State = TXS_Search_EDID;
 				edid_retry_count = 0;
 			}
+#ifdef CONFIG_SUNXI_EP952_MINI2
+			else if (hpd_delay_enable == 1 && g_ep952_enabled == 1 && hpd_delay == 1 && is_ReceiverSense == 1) {
+				msleep(1000);
+				hpd_delay = 0;
+			}
+#endif
 
 #if Enable_HDCP
 			else if(!(pEP952C_Registers->System_Configuration & EP_TX_System_Configuration__HDCP_DIS) && is_ReceiverSense) {
