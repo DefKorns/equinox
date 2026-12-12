@@ -417,8 +417,10 @@ int snd_codec_put_volsw(struct	snd_kcontrol	*kcontrol,
 		val_mask |= mask <<rshift;
 		val |= val2 <<rshift;
 	}
+#ifdef CONFIG_SND_SUNXI_CODEC_VOL_SYNC
 	if (reg == HP_VOLC)
 		earpiece_vol = headphone_vol = pa_vol = (val & val_mask);
+#endif
 
 	return codec_wrreg_prcm_bits(reg, val_mask, val);
 }
@@ -2157,7 +2159,11 @@ static int codec_set_earpieceout(struct snd_kcontrol *kcontrol,
 		codec_wr_prcm_control(PAEN_HP_CTRL, 0x3, HPCOM_FC, 0x1);
 		codec_wr_prcm_control(ADDA_APT2, 0x1, ZERO_CROSS_EN, 0x1);
 
+#ifdef CONFIG_SND_SUNXI_CODEC_VOL_SYNC
 		for(i=0; i < earpiece_vol; i++) {
+#else
+		for(i=0; i < headphone_vol; i++) {
+#endif
 			/*set HPVOL volume*/
 			codec_wr_prcm_control(HP_VOLC, 0x3f, HPVOL, i);
 			reg_val = read_prcm_wvalue(HP_VOLC);
