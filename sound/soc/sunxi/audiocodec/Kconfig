@@ -23,6 +23,16 @@ config SND_SUN8IW5_SNDCODEC
        help
          Say Y or M if you want to add sun8iwX audiocodec support
 
+config SND_SUNXI_CODEC_VOL_SYNC
+	bool "Keep the SUN8IW5 codec volumes in sync"
+	depends on SND_SUN8IW5_SNDCODEC
+	default n
+	help
+	  Writing the HP_VOLC volume control also records the value as the
+	  earpiece, headphone and speaker volumes, applied when each path is
+	  next enabled, and the earpiece path ramps to the earpiece volume.
+	  Say Y on the Mini 2.
+
 config SND_SUNXI_SWITCH
        tristate "headset for the SUN8IW5 chips"
        depends on ARCH_SUN8IW5
