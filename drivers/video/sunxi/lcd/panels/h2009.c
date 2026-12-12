@@ -250,8 +250,8 @@ static struct LCM_setting_table h2009_initialization_setting[] = {
 static void LCD_panel_init(__u32 sel)
 {
 	__u32 i;
-	__u32 rx_num;
-	__u8 rx_bf;
+	__u32 rx_num = 0;
+	__u8 rx_bf[8] = {0};
 	__u32 IVO2406_used = 0;
 	__u32 BOE2412_used = 0;
 
@@ -264,10 +264,11 @@ static void LCD_panel_init(__u32 sel)
 	panel_rst(1);
 	sunxi_lcd_delay_ms(120);
 
-	dsi_dcs_rd(0, 0x04, &rx_bf, &rx_num);
-	if ( rx_bf == 0x50 )
+	if (dsi_dcs_rd(0, 0x04, rx_bf, &rx_num) != 0)
+		rx_bf[0] = 0;
+	if ( rx_bf[0] == 0x50 )
 		IVO2406_used = 1;
-	else if ( rx_bf == 0x30 )
+	else if ( rx_bf[0] == 0x30 )
 		BOE2412_used = 1;
 
 	if( IVO2406_used )//used IVO2406
@@ -320,14 +321,15 @@ static __s32 LCD_user_defined_func(__u32 sel, __u32 para1, __u32 para2, __u32 pa
 
 static s32 LCD_esd_check(u32 sel)
 {
-	unsigned char buffer[1] = {0};
-	__u32 rx_num;
+	unsigned char buffer[8] = {0};
+	__u32 rx_num = 0;
+	s32 ret;
 
 	dsi_close_panel(sel);
-	dsi_dcs_rd(sel, 0x0A, buffer, &rx_num);
+	ret = dsi_dcs_rd(sel, 0x0A, buffer, &rx_num);
 	dsi_open_panel(sel);
 
-	if ( buffer[0] != 0x9C ) /*LCD work status error,need re-initial*/
+	if ( ret != 0 || buffer[0] != 0x9C ) /*LCD work status error,need re-initial*/
 	{
 		printk("LCD_esd_check: buffer[0]=%2x\n", buffer[0]);
 		return true;

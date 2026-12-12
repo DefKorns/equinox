@@ -377,7 +377,7 @@ static struct LCM_setting_table ili9881c_initialization_setting[] = {
 static void LCD_panel_init(__u32 sel)
 {
 	__u32 i;
-	unsigned char buffer[4];
+	unsigned char buffer[8] = {0};
 	__u32 rx_num = 0;
 	const struct LCM_setting_table *init_setting;
 
@@ -390,7 +390,10 @@ static void LCD_panel_init(__u32 sel)
 	sunxi_lcd_gpio_set_value(sel, 0, 1);
 	sunxi_lcd_delay_ms(200);
 
-	dsi_dcs_rd(sel, 0xDA, &buffer[0], &rx_num);
+	if (dsi_dcs_rd(sel, 0xDA, buffer, &rx_num) != 0) {
+		printk("LCD id reg DAh read failed\n");
+		return;
+	}
 	printk("LCD id reg DAh=%02x (%u)\n", buffer[0], rx_num);
 	if (rx_num != 1)
 		return;
@@ -445,8 +448,10 @@ static __s32 LCD_user_defined_func(__u32 sel, __u32 para1, __u32 para2, __u32 pa
 
 static s32 LCD_esd_check(u32 sel)
 {
-	unsigned char buffer[4];
+	unsigned char buffer[8] = {0};
+	unsigned char lane[8] = {0};
 	__u32 rx_num = 0;
+	s32 ret;
 
 	if (ic_type == IC_SC7705) {
 		/*
@@ -454,20 +459,20 @@ static s32 LCD_esd_check(u32 sel)
 		 * 0Ah=0x9C
 		 */
 		dsi_close_panel(sel);
-		dsi_dcs_rd(sel, 0x09, &buffer[0], &rx_num);
-		dsi_dcs_rd(sel, 0xBA, &buffer[1], &rx_num);
+		ret = dsi_dcs_rd(sel, 0x09, buffer, &rx_num);
+		ret |= dsi_dcs_rd(sel, 0xBA, lane, &rx_num);
 		dsi_open_panel(sel);
 
-		if (buffer[0] != 0x80 || buffer[1] != REG_BA_P1) {
-			printk("LCD reg 09h=%02x BAh=%02x\n", buffer[0], buffer[1]);
+		if (ret != 0 || buffer[0] != 0x80 || lane[0] != REG_BA_P1) {
+			printk("LCD reg 09h=%02x BAh=%02x\n", buffer[0], lane[0]);
 			return true;
 		}
 	} else if (ic_type == IC_ILI9881C) {
 		dsi_close_panel(sel);
-		dsi_dcs_rd(sel, 0x0A, &buffer[0], &rx_num);
+		ret = dsi_dcs_rd(sel, 0x0A, buffer, &rx_num);
 		dsi_open_panel(sel);
 
-		if (buffer[0] != 0x9C) {
+		if (ret != 0 || buffer[0] != 0x9C) {
 			printk("LCD reg 0Ah=%02x\n", buffer[0]);
 			return true;
 		}
