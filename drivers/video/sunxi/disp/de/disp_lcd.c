@@ -1531,8 +1531,8 @@ s32 disp_lcd_pre_enable(struct disp_lcd* lcd)
 		lcdp->esd_inf.level = 0;
 		lcdp->esd_inf.freq = 60;
 		lcdp->esd_inf.esd_check_func_pos = 0;
-		lcdp->esd_inf.cnt = 0;
 	}
+	lcdp->esd_inf.cnt = 0;
 	atomic_set(&lcdp->lcd_resetting, 0);
 	return 0;
 }
@@ -2383,6 +2383,7 @@ s32 disp_lcd_exit(struct disp_lcd* lcd)
 		OSAL_UnRegISR(lcdp->irq_no_edp, disp_lcd_event_proc,(void*)lcd->channel_id);
 	}
 
+	cancel_work_sync(&lcdp->reflush_work);
 	disp_al_lcd_exit(lcd->channel_id);
 	lcd_clk_exit(lcd);
 
@@ -2396,18 +2397,20 @@ static void disp_lcd_reflush_work(struct work_struct *work)
 	struct disp_lcd *lcd = &lcds[lcdp - lcd_private];
 	unsigned long flags;
 
-	if(disp_lcd_is_enabled(lcd) == 0 || lcdp->enabling == 1)
+	if(disp_lcd_is_enabled(lcd) == 0 || lcdp->enabling == 1) {
+		atomic_cmpxchg(&lcdp->lcd_resetting, 1, 0);
 		return;
-
-	if(atomic_read(&lcdp->lcd_resetting) == 2)
-		return;
+	}
 
 	if(!lcdp->esd_inf.esd_check_func_pos && lcdp->lcd_panel_fun.esd_check) {
 		if(!lcdp->lcd_panel_fun.esd_check(lcd->channel_id)) {
-			atomic_set(&lcdp->lcd_resetting, 0);
+			atomic_cmpxchg(&lcdp->lcd_resetting, 1, 0);
 			return;
 		}
 	}
+
+	if(atomic_cmpxchg(&lcdp->lcd_resetting, 1, 3) != 1)
+		return;
 
 	if(lcdp->esd_inf.level == 1) {
 		spin_lock_irqsave(&lcd_data_lock, flags);
@@ -2415,12 +2418,8 @@ static void disp_lcd_reflush_work(struct work_struct *work)
 		lcdp->enabling = 1;
 		spin_unlock_irqrestore(&lcd_data_lock, flags);
 
-		atomic_set(&lcdp->lcd_resetting, 2);
-
 		disp_lcd_tcon_disable(lcd);
 		disp_al_lcd_cfg(lcd->channel_id, &lcdp->panel_info);
-	} else {
-		atomic_set(&lcdp->lcd_resetting, 2);
 	}
 
 	++lcdp->esd_inf.rst_cnt;
@@ -2437,7 +2436,7 @@ static void disp_lcd_reflush_work(struct work_struct *work)
 
 	bsp_disp_delay_ms(300);
 
-	atomic_set(&lcdp->lcd_resetting, 0);
+	atomic_cmpxchg(&lcdp->lcd_resetting, 3, 0);
 }
 
 s32 disp_init_lcd(__disp_bsp_init_para * para)
