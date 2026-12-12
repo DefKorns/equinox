@@ -602,12 +602,23 @@ typedef struct lcd_flow
 	unsigned int cur_step;
 }disp_lcd_flow;
 
+struct disp_lcd_esd_info {
+	unsigned char level;
+	unsigned short freq;
+	unsigned char esd_check_func_pos;
+	unsigned int cnt;
+	unsigned int rst_cnt;
+};
+
 typedef struct
 {
 	void (*cfg_panel_info)(panel_extend_para * info);
 	int (*cfg_open_flow)(unsigned int sel);
 	int (*cfg_close_flow)(unsigned int sel);
 	int (*lcd_user_defined_func)(unsigned int sel, unsigned int para1, unsigned int para2, unsigned int para3);
+	int (*esd_check)(unsigned int sel);
+	int (*reset_panel)(unsigned int sel);
+	int (*set_esd_info)(struct disp_lcd_esd_info *p_info);
 }disp_lcd_panel_fun;
 
 struct sunxi_disp_source_ops
