@@ -32,6 +32,7 @@ struct disp_lcd_private_data
 	disp_clk_info_t           sat_clk;
 
 	atomic_t                  lcd_resetting;
+	atomic_t                  esd_cnt;
 	struct work_struct        reflush_work;
 	struct disp_lcd_esd_info  esd_inf;
 };
@@ -1532,7 +1533,7 @@ s32 disp_lcd_pre_enable(struct disp_lcd* lcd)
 		lcdp->esd_inf.freq = 60;
 		lcdp->esd_inf.esd_check_func_pos = 0;
 	}
-	lcdp->esd_inf.cnt = 0;
+	atomic_set(&lcdp->esd_cnt, 0);
 	atomic_set(&lcdp->lcd_resetting, 0);
 	return 0;
 }
@@ -1582,7 +1583,7 @@ s32 disp_lcd_pre_disable(struct disp_lcd* lcd)
   	spin_lock_irqsave(&lcd_data_lock, flags);
 #endif
 		lcdp->disabling = 1;
-		lcdp->esd_inf.cnt = 0;
+		atomic_set(&lcdp->esd_cnt, 0);
 		atomic_set(&lcdp->lcd_resetting, 2);
 #if defined(__LINUX_PLAT__)
 		spin_unlock_irqrestore(&lcd_data_lock, flags);
@@ -2063,14 +2064,14 @@ s32 disp_lcd_event_proc(void *parg)
 		lcd = disp_get_lcd(screen_id);
 		lcdp = lcd ? disp_lcd_get_priv(lcd) : NULL;
 		if(lcdp && lcdp->lcd_panel_fun.esd_check && lcdp->lcd_panel_fun.reset_panel) {
-			++lcdp->esd_inf.cnt;
+			atomic_inc(&lcdp->esd_cnt);
 			if(disp_al_lcd_get_cur_line(screen_id) < 2 && !atomic_read(&lcdp->lcd_resetting)
-			    && lcdp->esd_inf.cnt >= lcdp->esd_inf.freq) {
+			    && atomic_read(&lcdp->esd_cnt) >= lcdp->esd_inf.freq) {
 				if(!lcdp->esd_inf.esd_check_func_pos || lcdp->lcd_panel_fun.esd_check(screen_id)) {
 					atomic_set(&lcdp->lcd_resetting, 1);
 					schedule_work(&lcdp->reflush_work);
 				}
-				lcdp->esd_inf.cnt = 0;
+				atomic_set(&lcdp->esd_cnt, 0);
 			}
 		}
 		sync_event_proc(screen_id);
@@ -2591,6 +2592,7 @@ s32 disp_init_lcd(__disp_bsp_init_para * para)
 		memset(&lcdp->esd_inf, 0, sizeof(lcdp->esd_inf));
 		INIT_WORK(&lcdp->reflush_work, disp_lcd_reflush_work);
 		atomic_set(&lcdp->lcd_resetting, 0);
+		atomic_set(&lcdp->esd_cnt, 0);
 		lcd->init(lcd);
 	}
 
