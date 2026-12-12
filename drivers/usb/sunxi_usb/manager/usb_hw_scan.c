@@ -433,10 +433,18 @@ static __u32 get_vbus_id_state(struct usb_scan_info *info)
 #define OTG_AUTO_PC_GONE_SCANS		3
 #define OTG_AUTO_BOOT_DECIDE_SCANS	10
 #define OTG_AUTO_HOST_SETTLE_SCANS	3
+#define OTG_AUTO_ARM_SCANS		60
 
 static u32 otg_auto_count;
 static u32 otg_auto_boot_scans;
 static u32 otg_auto_pc_seen;
+static u32 otg_auto_armed_scans;
+static atomic_t otg_auto_arm_pending = ATOMIC_INIT(0);
+
+void otg_auto_arm_request(void)
+{
+	atomic_set(&otg_auto_arm_pending, 1);
+}
 
 static void otg_auto_log(u32 role, u32 state)
 {
@@ -495,10 +503,24 @@ static void otg_auto_scan(struct usb_scan_info *info)
 			otg_auto_count = 0;
 		}
 		if (otg_auto_pc_seen) {
+			otg_auto_armed_scans = 0;
 			if (get_usb_gadget_functions()) {
 				otg_auto_reset_usb0();
 				hw_insmod_usb_device();
 			}
+			break;
+		}
+		if (otg_auto_armed_scans) {
+			if (++otg_auto_armed_scans > OTG_AUTO_ARM_SCANS) {
+				otg_auto_armed_scans = 0;
+				otg_auto_reset_usb0();
+				hw_insmod_usb_host();
+			}
+			break;
+		}
+		if (atomic_xchg(&otg_auto_arm_pending, 0)) {
+			otg_auto_count = 0;
+			otg_auto_armed_scans = 1;
 			break;
 		}
 		if (++otg_auto_boot_scans >= OTG_AUTO_BOOT_DECIDE_SCANS) {
@@ -508,9 +530,16 @@ static void otg_auto_scan(struct usb_scan_info *info)
 		break;
 	case USB_ROLE_HOST:
 		otg_auto_log(USB_ROLE_HOST, sunxi_usb_host0_is_connected());
+		if (atomic_xchg(&otg_auto_arm_pending, 0)) {
+			hw_rmmod_usb_host();
+			otg_auto_count = 0;
+			otg_auto_pc_seen = 0;
+			otg_auto_armed_scans = 1;
+		}
 		break;
 	case USB_ROLE_DEVICE:
 		otg_auto_log(USB_ROLE_DEVICE, otg_auto_dp_high() << 1);
+		atomic_set(&otg_auto_arm_pending, 0);
 		if (!otg_auto_dp_high()) {
 			otg_auto_count = 0;
 		} else if (++otg_auto_count >= OTG_AUTO_PC_GONE_SCANS) {

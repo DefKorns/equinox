@@ -44,6 +44,7 @@ typedef struct usb_scan_info{
 extern int usb_hw_scan_debug;
 
 void usb_hw_scan(struct usb_cfg *cfg);
+void otg_auto_arm_request(void);
 __u32 set_vbus_id_state(u32 state);
 
 __s32 usb_hw_scan_init(struct usb_cfg *cfg);
