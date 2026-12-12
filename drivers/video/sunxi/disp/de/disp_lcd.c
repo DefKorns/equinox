@@ -30,6 +30,11 @@ struct disp_lcd_private_data
 	disp_clk_info_t           extra_clk;
 	disp_clk_info_t           merge_clk;
 	disp_clk_info_t           sat_clk;
+
+	atomic_t                  lcd_resetting;
+	atomic_t                  esd_cnt;
+	struct work_struct        reflush_work;
+	struct disp_lcd_esd_info  esd_inf;
 };
 #if defined(__LINUX_PLAT__)
 static spinlock_t lcd_data_lock;
@@ -1385,6 +1390,9 @@ s32 disp_lcd_set_panel_funs(struct disp_lcd* lcd, disp_lcd_panel_fun * lcd_cfg)
 	lcdp->lcd_panel_fun.cfg_open_flow = lcd_cfg->cfg_open_flow;
 	lcdp->lcd_panel_fun.cfg_close_flow = lcd_cfg->cfg_close_flow;
 	lcdp->lcd_panel_fun.lcd_user_defined_func = lcd_cfg->lcd_user_defined_func;
+	lcdp->lcd_panel_fun.esd_check = lcd_cfg->esd_check;
+	lcdp->lcd_panel_fun.reset_panel = lcd_cfg->reset_panel;
+	lcdp->lcd_panel_fun.set_esd_info = lcd_cfg->set_esd_info;
 #if 0
 	gdisp.lcd_registered = 1;
 	if(gdisp.init_para.start_process) {
@@ -1468,7 +1476,8 @@ s32 disp_lcd_pre_enable(struct disp_lcd* lcd)
 	struct disp_lcd_private_data *lcdp = disp_lcd_get_priv(lcd);
 	u32 data[2];
 
-
+	if(lcdp)
+		atomic_set(&lcdp->lcd_resetting, 2);
 	printk("%s: ====\n", __func__);
 	if((NULL == lcd) || (NULL == lcdp)) {
 		DE_WRN("NULL hdl!\n");
@@ -1517,6 +1526,15 @@ s32 disp_lcd_pre_enable(struct disp_lcd* lcd)
 	}
 
 	need_enable_backlight = false;
+	if (lcdp->lcd_panel_fun.set_esd_info) {
+		lcdp->lcd_panel_fun.set_esd_info(&lcdp->esd_inf);
+	} else {
+		lcdp->esd_inf.level = 0;
+		lcdp->esd_inf.freq = 60;
+		lcdp->esd_inf.esd_check_func_pos = 0;
+	}
+	atomic_set(&lcdp->esd_cnt, 0);
+	atomic_set(&lcdp->lcd_resetting, 0);
 	return 0;
 }
 
@@ -1565,6 +1583,8 @@ s32 disp_lcd_pre_disable(struct disp_lcd* lcd)
   	spin_lock_irqsave(&lcd_data_lock, flags);
 #endif
 		lcdp->disabling = 1;
+		atomic_set(&lcdp->esd_cnt, 0);
+		atomic_set(&lcdp->lcd_resetting, 2);
 #if defined(__LINUX_PLAT__)
 		spin_unlock_irqrestore(&lcd_data_lock, flags);
 	}
@@ -2041,6 +2061,19 @@ s32 disp_lcd_event_proc(void *parg)
 
 	if(tcon_irq_query(screen_id,LCD_IRQ_TCON0_VBLK) || tcon_irq_query(screen_id,LCD_IRQ_TCON1_VBLK)
 	    || tcon_irq_query(screen_id,LCD_IRQ_TCON0_CNTR) || dsi_irq_query(screen_id,DSI_IRQ_VIDEO_VBLK)) {
+		lcd = disp_get_lcd(screen_id);
+		lcdp = lcd ? disp_lcd_get_priv(lcd) : NULL;
+		if(lcdp && lcdp->lcd_panel_fun.esd_check && lcdp->lcd_panel_fun.reset_panel) {
+			atomic_inc(&lcdp->esd_cnt);
+			if(disp_al_lcd_get_cur_line(screen_id) < 2 && !atomic_read(&lcdp->lcd_resetting)
+			    && atomic_read(&lcdp->esd_cnt) >= lcdp->esd_inf.freq) {
+				if(!lcdp->esd_inf.esd_check_func_pos || lcdp->lcd_panel_fun.esd_check(screen_id)) {
+					atomic_set(&lcdp->lcd_resetting, 1);
+					schedule_work(&lcdp->reflush_work);
+				}
+				atomic_set(&lcdp->esd_cnt, 0);
+			}
+		}
 		sync_event_proc(screen_id);
 	}
 
@@ -2351,10 +2384,60 @@ s32 disp_lcd_exit(struct disp_lcd* lcd)
 		OSAL_UnRegISR(lcdp->irq_no_edp, disp_lcd_event_proc,(void*)lcd->channel_id);
 	}
 
+	cancel_work_sync(&lcdp->reflush_work);
 	disp_al_lcd_exit(lcd->channel_id);
 	lcd_clk_exit(lcd);
 
 	return 0;
+}
+
+static void disp_lcd_reflush_work(struct work_struct *work)
+{
+	struct disp_lcd_private_data *lcdp =
+		container_of(work, struct disp_lcd_private_data, reflush_work);
+	struct disp_lcd *lcd = &lcds[lcdp - lcd_private];
+	unsigned long flags;
+
+	if(disp_lcd_is_enabled(lcd) == 0 || lcdp->enabling == 1) {
+		atomic_cmpxchg(&lcdp->lcd_resetting, 1, 0);
+		return;
+	}
+
+	if(!lcdp->esd_inf.esd_check_func_pos && lcdp->lcd_panel_fun.esd_check) {
+		if(!lcdp->lcd_panel_fun.esd_check(lcd->channel_id)) {
+			atomic_cmpxchg(&lcdp->lcd_resetting, 1, 0);
+			return;
+		}
+	}
+
+	if(atomic_cmpxchg(&lcdp->lcd_resetting, 1, 3) != 1)
+		return;
+
+	if(lcdp->esd_inf.level == 1) {
+		spin_lock_irqsave(&lcd_data_lock, flags);
+		lcdp->enabled = 0;
+		lcdp->enabling = 1;
+		spin_unlock_irqrestore(&lcd_data_lock, flags);
+
+		disp_lcd_tcon_disable(lcd);
+		disp_al_lcd_cfg(lcd->channel_id, &lcdp->panel_info);
+	}
+
+	++lcdp->esd_inf.rst_cnt;
+	if(lcdp->lcd_panel_fun.reset_panel)
+		lcdp->lcd_panel_fun.reset_panel(lcd->channel_id);
+
+	if(lcdp->esd_inf.level == 1) {
+		disp_lcd_tcon_enable(lcd);
+		spin_lock_irqsave(&lcd_data_lock, flags);
+		lcdp->enabled = 1;
+		lcdp->enabling = 0;
+		spin_unlock_irqrestore(&lcd_data_lock, flags);
+	}
+
+	bsp_disp_delay_ms(300);
+
+	atomic_cmpxchg(&lcdp->lcd_resetting, 3, 0);
 }
 
 s32 disp_init_lcd(__disp_bsp_init_para * para)
@@ -2506,6 +2589,10 @@ s32 disp_init_lcd(__disp_bsp_init_para * para)
 		lcd->set_hdmi_ep952_mode = disp_lcd_set_hdmi_mode;
 		lcd->get_hdmi_ep952_mode_support = disp_lcd_get_hdmi_mode_support;
 #endif
+		memset(&lcdp->esd_inf, 0, sizeof(lcdp->esd_inf));
+		INIT_WORK(&lcdp->reflush_work, disp_lcd_reflush_work);
+		atomic_set(&lcdp->lcd_resetting, 0);
+		atomic_set(&lcdp->esd_cnt, 0);
 		lcd->init(lcd);
 	}
 
