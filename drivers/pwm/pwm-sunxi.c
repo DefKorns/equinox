@@ -50,7 +50,7 @@ typedef unsigned int __u32;
 
 __u32 record_reg[PWM_REG_NUM];
 #ifdef R_PWM_REG_NUM
-__u32 r_record_reg[R_PWM_REG_NUM];
+static __u32 r_record_reg[R_PWM_REG_NUM];
 #endif
 
 #define sys_get_wvalue(n)   (*((volatile __u32 *)(n)))          /* word input */
@@ -477,7 +477,7 @@ static int sunxi_pwm_resume(struct platform_device *pdev)
     #elif defined(CONFIG_ARCH_SUN8IW3P1) || defined(CONFIG_ARCH_SUN8IW5P1)
     for(i = 0; i < PWM_REG_NUM; i++)
         sunxi_pwm_write_reg(i * 0x4, record_reg[i]);
-    for(i = 0; i < R_PWM_REG_NUM; i++)
+    for(i = R_PWM_REG_NUM - 1; i >= 0; i--)
         sunxi_r_pwm_write_reg(i * 0x4, r_record_reg[i]);
 
     #endif
