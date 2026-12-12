@@ -277,12 +277,12 @@ extern s32 ep952_i2c_write(u32 client_addr,u8 * data,int size);
 extern s32 ep952_i2c_read(u32 client_addr,u8 sub_addr,u8 * data,int size);
 extern s32 ep952_i2c_send(struct i2c_msg *msgs, int msg_count);
 #ifdef CONFIG_SUNXI_EP952_MINI2
-extern s32 ddc_i2c_write(u32 client_addr,u8 * data,int size);
-extern s32 ddc_i2c_read(u32 client_addr,u8 sub_addr,u8 * data,int size);
-extern s32 ddc_i2c_send(struct i2c_msg *msgs, int msg_count);
-#define DDC_BUS_WRITE ddc_i2c_write
-#define DDC_BUS_READ ddc_i2c_read
-#define DDC_BUS_SEND ddc_i2c_send
+extern s32 ep952_ddc_i2c_write(u32 client_addr,u8 * data,int size);
+extern s32 ep952_ddc_i2c_read(u32 client_addr,u8 sub_addr,u8 * data,int size);
+extern s32 ep952_ddc_i2c_send(struct i2c_msg *msgs, int msg_count);
+#define DDC_BUS_WRITE ep952_ddc_i2c_write
+#define DDC_BUS_READ ep952_ddc_i2c_read
+#define DDC_BUS_SEND ep952_ddc_i2c_send
 #else
 #define DDC_BUS_WRITE ep952_i2c_write
 #define DDC_BUS_READ ep952_i2c_read

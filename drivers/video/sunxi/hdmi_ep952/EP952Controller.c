@@ -296,8 +296,8 @@ void EP952Controller_Timer(void)
 }
 
 #ifdef CONFIG_SUNXI_EP952_MINI2
-extern int hpd_delay_enable;
-extern int hpd_delay;
+extern int ep952_hpd_delay_enable;
+extern int ep952_hpd_delay;
 extern int g_ep952_enabled;
 #endif
 void EP952Controller_Task(void)
@@ -534,9 +534,9 @@ void EP952Controller_Task(void)
 				edid_retry_count = 0;
 			}
 #ifdef CONFIG_SUNXI_EP952_MINI2
-			else if (hpd_delay_enable == 1 && g_ep952_enabled == 1 && hpd_delay == 1 && is_ReceiverSense == 1) {
+			else if (ep952_hpd_delay_enable == 1 && g_ep952_enabled == 1 && ep952_hpd_delay == 1 && is_ReceiverSense == 1) {
 				msleep(1000);
-				hpd_delay = 0;
+				ep952_hpd_delay = 0;
 			}
 #endif
 

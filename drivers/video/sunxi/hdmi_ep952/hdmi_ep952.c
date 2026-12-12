@@ -44,8 +44,8 @@ static char key_name[20] = "hdmi_ep952_para";
 static u32 hdmi_used = 0;
 
 #ifdef CONFIG_SUNXI_EP952_MINI2
-int hpd_delay_enable;
-int hpd_delay;
+int ep952_hpd_delay_enable;
+int ep952_hpd_delay;
 int g_ep952_enabled;
 static u32 ddc_i2c_id;
 static u32 ddc_i2c_used;
@@ -86,9 +86,9 @@ s32 ep952_i2c_write(u32 client_addr, u8 * data,int size);
 s32 ep952_i2c_read(u32 client_addr,u8 sub_addr,u8 * data,int size);
 s32 ep952_i2c_send(struct i2c_msg *msgs, int msg_count);
 #ifdef CONFIG_SUNXI_EP952_MINI2
-s32 ddc_i2c_write(u32 client_addr, u8 *data, int size);
-s32 ddc_i2c_read(u32 client_addr, u8 sub_addr, u8 *data, int size);
-s32 ddc_i2c_send(struct i2c_msg *msgs, int msg_count);
+s32 ep952_ddc_i2c_write(u32 client_addr, u8 *data, int size);
+s32 ep952_ddc_i2c_read(u32 client_addr, u8 sub_addr, u8 *data, int size);
+s32 ep952_ddc_i2c_send(struct i2c_msg *msgs, int msg_count);
 #endif
 extern struct i2c_adapter *i2c_get_adapter(int nr);
 
@@ -301,8 +301,8 @@ static void ep952_update_hpd_status(void)
             g_hpd_state = current_state;
             switch_set_state(&hdmi_switch_dev, current_state);
 #ifdef CONFIG_SUNXI_EP952_MINI2
-            if (hpd_delay_enable == 1)
-                hpd_delay = current_state;
+            if (ep952_hpd_delay_enable == 1)
+                ep952_hpd_delay = current_state;
 #endif
         }
     } else {
@@ -696,31 +696,6 @@ static void hdmi_i2c_exit(void)
 }
 
 #ifdef CONFIG_SUNXI_EP952_MINI2
-static unsigned short ddc_i2c[] = {0x50, I2C_CLIENT_END};
-static const struct i2c_device_id ddc_i2c_id_table[] = { { "ddc_i2c", 0 }, {} };
-MODULE_DEVICE_TABLE(i2c, ddc_i2c_id_table);
-
-static int ddc_i2c_detect(struct i2c_client *client, struct i2c_board_info *info)
-{
-    if(ddc_i2c_id == client->adapter->nr) {
-        ddc_i2c_adapter = client->adapter;
-        strlcpy(info->type, "ddc_i2c", I2C_NAME_SIZE);
-        return 0;
-    }
-    return -ENODEV;
-}
-
-static struct i2c_driver ddc_i2c_driver = {
-    .class = I2C_CLASS_HWMON,
-    .id_table = ddc_i2c_id_table,
-    .driver = {
-        .name = "ddc_i2c",
-        .owner = THIS_MODULE,
-    },
-    .detect = ddc_i2c_detect,
-    .address_list = ddc_i2c,
-};
-
 static int ddc_i2c_init(void)
 {
     int ret;
@@ -728,39 +703,55 @@ static int ddc_i2c_init(void)
 
     ret = script_get_item(key_name, "ddc_twi_used", &value);
     if(1 == ret && value.val) {
-        ddc_i2c_used = value.val;
+        ddc_i2c_used = 1;
         ret = script_get_item(key_name, "ddc_twi_id", &value);
-        ddc_i2c_id = (ret == SCIRPT_ITEM_VALUE_TYPE_INT) ? value.val : ddc_i2c_id;
-        return i2c_add_driver(&ddc_i2c_driver);
+        if(ret == SCIRPT_ITEM_VALUE_TYPE_INT)
+            ddc_i2c_id = value.val;
+        else
+            pr_warn("ep952: ddc_twi_id missing, using i2c bus %u\n", ddc_i2c_id);
     }
     return 0;
 }
 
 static void ddc_i2c_exit(void)
 {
-    if(ddc_i2c_used)
-        i2c_del_driver(&ddc_i2c_driver);
+    if(ddc_i2c_adapter) {
+        i2c_put_adapter(ddc_i2c_adapter);
+        ddc_i2c_adapter = NULL;
+    }
 }
 
-s32 ddc_i2c_write(u32 client_addr, u8 *data, int size)
+static struct i2c_adapter *ddc_i2c_get(void)
+{
+    if(!ddc_i2c_used)
+        return NULL;
+    if(!ddc_i2c_adapter)
+        ddc_i2c_adapter = i2c_get_adapter(ddc_i2c_id);
+    return ddc_i2c_adapter;
+}
+
+s32 ep952_ddc_i2c_write(u32 client_addr, u8 *data, int size)
 {
     s32 ret = 0;
     struct i2c_msg msg;
+    struct i2c_adapter *adap;
 
-    if(ddc_i2c_used && ddc_i2c_adapter) {
+    adap = ddc_i2c_get();
+    if(adap) {
         msg.addr = client_addr;
         msg.flags = 0;
         msg.len = size;
         msg.buf = data;
-        ret = i2c_transfer(ddc_i2c_adapter, &msg, 1);
+        ret = i2c_transfer(adap, &msg, 1);
     }
 
     return (ret==1)?0:2;
 }
 
-s32 ddc_i2c_read(u32 client_addr, u8 sub_addr, u8 *data, int size)
+s32 ep952_ddc_i2c_read(u32 client_addr, u8 sub_addr, u8 *data, int size)
 {
     s32 ret = 0;
+    struct i2c_adapter *adap;
     struct i2c_msg msgs[] = {
         {
             .addr = client_addr,
@@ -776,18 +767,21 @@ s32 ddc_i2c_read(u32 client_addr, u8 sub_addr, u8 *data, int size)
         },
     };
 
-    if(ddc_i2c_used && ddc_i2c_adapter)
-        ret = i2c_transfer(ddc_i2c_adapter, msgs, 2);
+    adap = ddc_i2c_get();
+    if(adap)
+        ret = i2c_transfer(adap, msgs, 2);
 
     return (ret==2)?0:2;
 }
 
-s32 ddc_i2c_send(struct i2c_msg *msgs, int msg_count)
+s32 ep952_ddc_i2c_send(struct i2c_msg *msgs, int msg_count)
 {
     s32 ret = 0;
+    struct i2c_adapter *adap;
 
-    if(ddc_i2c_used && ddc_i2c_adapter)
-        ret = i2c_transfer(ddc_i2c_adapter, msgs, msg_count);
+    adap = ddc_i2c_get();
+    if(adap)
+        ret = i2c_transfer(adap, msgs, msg_count);
 
     return (ret==msg_count)?0:1;
 }
@@ -799,7 +793,7 @@ static int hpd_delay_init(void)
 
     ret = script_get_item(key_name, "hpd_delay_enable", &value);
     if(1 == ret)
-        hpd_delay_enable = value.val;
+        ep952_hpd_delay_enable = value.val;
     return 0;
 }
 #endif
