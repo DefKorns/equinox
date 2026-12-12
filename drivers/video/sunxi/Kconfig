@@ -31,6 +31,16 @@ config HDMI_SUNXI
   default m
   ---help---
 
+config SUNXI_EP952_MINI2
+  bool "EP952 HDMI bridge wiring of the Mini 2"
+  depends on ARCH_SUN8IW5P1
+  default n
+  ---help---
+    The Mini 2 puts the EP952 control bus and the DDC bus on separate
+    i2c adapters (hdmi_twi_id, ddc_twi_id in hdmi_ep952_para), delays the
+    hot plug event (hpd_delay_enable) and keeps the controller running while
+    the output is closed.
+
 config FB_SUNXI_LEGACY
   tristate "DISP Driver Support(sunxi-legacy)"
   depends on (ARCH_SUN8IW1P1 || ARCH_SUN8IW3P1)

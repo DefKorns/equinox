@@ -43,7 +43,16 @@
 static char key_name[20] = "hdmi_ep952_para";
 static u32 hdmi_used = 0;
 
+#ifdef CONFIG_SUNXI_EP952_MINI2
+int ep952_hpd_delay_enable;
+int ep952_hpd_delay;
+int g_ep952_enabled;
+static u32 ddc_i2c_id;
+static u32 ddc_i2c_used;
+static struct i2c_adapter *ddc_i2c_adapter;
+#else
 static int g_ep952_enabled = 0;
+#endif
 static disp_tv_mode g_hdmi_mode = DISP_TV_MOD_720P_50HZ;
 static unsigned char g_hdmi_vic = HDMI720P_50;
 static unsigned char g_hpd_state = 0;
@@ -76,6 +85,11 @@ static struct switch_dev hdmi_switch_dev = {
 s32 ep952_i2c_write(u32 client_addr, u8 * data,int size);
 s32 ep952_i2c_read(u32 client_addr,u8 sub_addr,u8 * data,int size);
 s32 ep952_i2c_send(struct i2c_msg *msgs, int msg_count);
+#ifdef CONFIG_SUNXI_EP952_MINI2
+s32 ep952_ddc_i2c_write(u32 client_addr, u8 *data, int size);
+s32 ep952_ddc_i2c_read(u32 client_addr, u8 sub_addr, u8 *data, int size);
+s32 ep952_ddc_i2c_send(struct i2c_msg *msgs, int msg_count);
+#endif
 extern struct i2c_adapter *i2c_get_adapter(int nr);
 
 //extern struct disp_device* disp_vdevice_register(disp_vdevice_init_data *data);
@@ -286,6 +300,10 @@ static void ep952_update_hpd_status(void)
             s_hpd_change_count = 0;
             g_hpd_state = current_state;
             switch_set_state(&hdmi_switch_dev, current_state);
+#ifdef CONFIG_SUNXI_EP952_MINI2
+            if (ep952_hpd_delay_enable == 1)
+                ep952_hpd_delay = current_state;
+#endif
         }
     } else {
         s_hpd_change_count = 0;
@@ -307,10 +325,14 @@ int ep952_thread(void *parg)
         }
         ep952_update_hpd_status();
         //printk("ep952 tx hpd state [%d]\n",ep952_get_hpd_status());
+#ifndef CONFIG_SUNXI_EP952_MINI2
         if(g_ep952_enabled) {
+#endif
            EP952Controller_Timer();
            EP952Controller_Task();
+#ifndef CONFIG_SUNXI_EP952_MINI2
         }
+#endif
         set_current_state(TASK_INTERRUPTIBLE);
         schedule_timeout(timeout);
     }
@@ -452,7 +474,9 @@ static s32 ep952_get_input_csc(void)
 s32 ep952_open(void)
 {
 	printk("%s:%d\n", __func__, __LINE__);
+#ifndef CONFIG_SUNXI_EP952_MINI2
 	ep952_thread_disable();
+#endif
 	ep952_hdmi_power_on(1);
 	//   hdmi_pin_config(1);
 	//   msleep(100);
@@ -467,7 +491,9 @@ s32 ep952_open(void)
 	g_ep952_enabled = 1;
 	printk("%s:%d\n", __func__, __LINE__);
 
+#ifndef CONFIG_SUNXI_EP952_MINI2
 	ep952_thread_enable();
+#endif
 
 	return 0;
 }
@@ -488,7 +514,9 @@ s32 ep952_close(void)
 static int ep952_suspend(void)
 {
 	ep952_close();
+#ifndef CONFIG_SUNXI_EP952_MINI2
 	ep952_thread_disable();
+#endif
 	return 0;
 }
 
@@ -612,9 +640,11 @@ MODULE_DEVICE_TABLE(i2c, hdmi_i2c_id_table);
 static int hdmi_i2c_detect(struct i2c_client *client, struct i2c_board_info *info)
 {
 	printk("%s=============\n",__func__);
-	//if(hdmi_i2c_id == client->adapter->nr) {
-
+#ifdef CONFIG_SUNXI_EP952_MINI2
+	if(hdmi_i2c_id == client->adapter->nr) {
+#else
 	if(0 == client->adapter->nr) {
+#endif
 		printk("%s==111111===========\n",__func__);
 		const char *type_name = "hdmi_i2c";
 		ep952_i2c_adapter = client->adapter;
@@ -664,6 +694,109 @@ static void hdmi_i2c_exit(void)
 {
     i2c_del_driver(&hdmi_i2c_driver);
 }
+
+#ifdef CONFIG_SUNXI_EP952_MINI2
+static int ddc_i2c_init(void)
+{
+    int ret;
+    script_item_u value;
+
+    ret = script_get_item(key_name, "ddc_twi_used", &value);
+    if(1 == ret && value.val) {
+        ddc_i2c_used = 1;
+        ret = script_get_item(key_name, "ddc_twi_id", &value);
+        if(ret == SCIRPT_ITEM_VALUE_TYPE_INT)
+            ddc_i2c_id = value.val;
+        else
+            pr_warn("ep952: ddc_twi_id missing, using i2c bus %u\n", ddc_i2c_id);
+    }
+    return 0;
+}
+
+static void ddc_i2c_exit(void)
+{
+    if(ddc_i2c_adapter) {
+        i2c_put_adapter(ddc_i2c_adapter);
+        ddc_i2c_adapter = NULL;
+    }
+}
+
+static struct i2c_adapter *ddc_i2c_get(void)
+{
+    if(!ddc_i2c_used)
+        return NULL;
+    if(!ddc_i2c_adapter)
+        ddc_i2c_adapter = i2c_get_adapter(ddc_i2c_id);
+    return ddc_i2c_adapter;
+}
+
+s32 ep952_ddc_i2c_write(u32 client_addr, u8 *data, int size)
+{
+    s32 ret = 0;
+    struct i2c_msg msg;
+    struct i2c_adapter *adap;
+
+    adap = ddc_i2c_get();
+    if(adap) {
+        msg.addr = client_addr;
+        msg.flags = 0;
+        msg.len = size;
+        msg.buf = data;
+        ret = i2c_transfer(adap, &msg, 1);
+    }
+
+    return (ret==1)?0:2;
+}
+
+s32 ep952_ddc_i2c_read(u32 client_addr, u8 sub_addr, u8 *data, int size)
+{
+    s32 ret = 0;
+    struct i2c_adapter *adap;
+    struct i2c_msg msgs[] = {
+        {
+            .addr = client_addr,
+            .flags = 0,
+            .len = 1,
+            .buf = &sub_addr,
+        },
+        {
+            .addr = client_addr,
+            .flags = I2C_M_RD,
+            .len = size,
+            .buf = data,
+        },
+    };
+
+    adap = ddc_i2c_get();
+    if(adap)
+        ret = i2c_transfer(adap, msgs, 2);
+
+    return (ret==2)?0:2;
+}
+
+s32 ep952_ddc_i2c_send(struct i2c_msg *msgs, int msg_count)
+{
+    s32 ret = 0;
+    struct i2c_adapter *adap;
+
+    adap = ddc_i2c_get();
+    if(adap)
+        ret = i2c_transfer(adap, msgs, msg_count);
+
+    return (ret==msg_count)?0:1;
+}
+
+static int hpd_delay_init(void)
+{
+    int ret;
+    script_item_u value;
+
+    ret = script_get_item(key_name, "hpd_delay_enable", &value);
+    if(1 == ret)
+        ep952_hpd_delay_enable = value.val;
+    return 0;
+}
+#endif
 
 s32 ep952_i2c_write(u32 client_addr, u8 *data, int size)
 {
@@ -791,6 +924,10 @@ static int __init ep952_module_init(void)
                printk("[HDMI] hdmi_power: %s\n", hdmi_power);
            }
            hdmi_i2c_init();
+#ifdef CONFIG_SUNXI_EP952_MINI2
+           hpd_delay_init();
+           ddc_i2c_init();
+#endif
 #if 0
            unsigned int value, output_type0, output_mode0, output_type1, output_mode1;
            value = disp_boot_para_parse();
@@ -818,6 +955,9 @@ static int __init ep952_module_init(void)
 static void __exit ep952_module_exit(void)
 {
     pr_info("ep952_module_exit\n");
+#ifdef CONFIG_SUNXI_EP952_MINI2
+    ddc_i2c_exit();
+#endif
     hdmi_i2c_exit();
 }
 
