@@ -437,6 +437,10 @@ static __u32 get_vbus_id_state(struct usb_scan_info *info)
 #define OTG_AUTO_PROBE_IDLE_SCANS	15
 #define OTG_AUTO_PROBE_SCANS		(OTG_AUTO_PC_SCANS + OTG_AUTO_HOST_SETTLE_SCANS)
 
+#if OTG_AUTO_PROBE_SCANS >= OTG_AUTO_BOOT_DECIDE_SCANS
+#error "OTG_AUTO_PROBE_SCANS must be smaller than OTG_AUTO_BOOT_DECIDE_SCANS"
+#endif
+
 static u32 otg_auto_count;
 static u32 otg_auto_idle_scans;
 static u32 otg_auto_boot_scans;
