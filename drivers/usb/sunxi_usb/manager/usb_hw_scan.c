@@ -434,8 +434,15 @@ static __u32 get_vbus_id_state(struct usb_scan_info *info)
 #define OTG_AUTO_BOOT_DECIDE_SCANS	10
 #define OTG_AUTO_HOST_SETTLE_SCANS	3
 #define OTG_AUTO_ARM_SCANS		60
+#define OTG_AUTO_PROBE_IDLE_SCANS	15
+#define OTG_AUTO_PROBE_SCANS		(OTG_AUTO_PC_SCANS + OTG_AUTO_HOST_SETTLE_SCANS)
+
+#if OTG_AUTO_PROBE_SCANS >= OTG_AUTO_BOOT_DECIDE_SCANS
+#error "OTG_AUTO_PROBE_SCANS must be smaller than OTG_AUTO_BOOT_DECIDE_SCANS"
+#endif
 
 static u32 otg_auto_count;
+static u32 otg_auto_idle_scans;
 static u32 otg_auto_boot_scans;
 static u32 otg_auto_pc_seen;
 static u32 otg_auto_armed_scans;
@@ -493,6 +500,7 @@ static void otg_auto_scan(struct usb_scan_info *info)
 
 	switch (role) {
 	case USB_ROLE_NULL:
+		otg_auto_idle_scans = 0;
 		dp_dm = get_dp_dm_status(info);
 		otg_auto_log(USB_ROLE_NULL, dp_dm);
 		if (dp_dm == 0x00) {
@@ -535,6 +543,16 @@ static void otg_auto_scan(struct usb_scan_info *info)
 			otg_auto_count = 0;
 			otg_auto_pc_seen = 0;
 			otg_auto_armed_scans = 1;
+			break;
+		}
+		if (sunxi_usb_host0_is_connected()) {
+			otg_auto_idle_scans = 0;
+		} else if (++otg_auto_idle_scans >= OTG_AUTO_PROBE_IDLE_SCANS) {
+			otg_auto_idle_scans = 0;
+			otg_auto_count = 0;
+			otg_auto_pc_seen = 0;
+			otg_auto_boot_scans = OTG_AUTO_BOOT_DECIDE_SCANS - OTG_AUTO_PROBE_SCANS;
+			hw_rmmod_usb_host();
 		}
 		break;
 	case USB_ROLE_DEVICE:
