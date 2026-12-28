@@ -434,6 +434,7 @@ static __u32 get_vbus_id_state(struct usb_scan_info *info)
 #define OTG_AUTO_BOOT_DECIDE_SCANS	10
 #define OTG_AUTO_HOST_SETTLE_SCANS	3
 #define OTG_AUTO_ARM_SCANS		60
+#define OTG_AUTO_DEVICE_SCANS		2
 #define OTG_AUTO_PROBE_IDLE_SCANS	15
 #define OTG_AUTO_PROBE_SCANS		(OTG_AUTO_PC_SCANS + OTG_AUTO_HOST_SETTLE_SCANS)
 
@@ -446,6 +447,7 @@ static u32 otg_auto_idle_scans;
 static u32 otg_auto_boot_scans;
 static u32 otg_auto_pc_seen;
 static u32 otg_auto_armed_scans;
+static u32 otg_auto_device_scans;
 static atomic_t otg_auto_arm_pending = ATOMIC_INIT(0);
 
 void otg_auto_arm_request(void)
@@ -531,7 +533,11 @@ static void otg_auto_scan(struct usb_scan_info *info)
 			otg_auto_armed_scans = 1;
 			break;
 		}
-		if (++otg_auto_boot_scans >= OTG_AUTO_BOOT_DECIDE_SCANS) {
+		/* A PC and an empty port both read 0x00. */
+		otg_auto_device_scans = dp_dm ? otg_auto_device_scans + 1 : 0;
+		if (++otg_auto_boot_scans >= OTG_AUTO_BOOT_DECIDE_SCANS ||
+		    otg_auto_device_scans >= OTG_AUTO_DEVICE_SCANS) {
+			otg_auto_device_scans = 0;
 			otg_auto_reset_usb0();
 			hw_insmod_usb_host();
 		}
