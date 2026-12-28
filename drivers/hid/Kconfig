@@ -86,6 +86,14 @@ config HID_CRYPTO
 menu "Special HID drivers"
 	depends on HID
 
+config HID_8BITDO
+	tristate "8BitDo USB Wireless Adapter 2 (D-input) as a Mega Drive pad"
+	depends on USB_HID
+	---help---
+	Reports the buttons and the D-pad of a controller paired with the
+	8BitDo USB Wireless Adapter 2 in D-input mode as those of the six
+	button Mega Drive pad.
+
 config HID_A4TECH
 	tristate "A4 tech mice" if EXPERT
 	depends on USB_HID
